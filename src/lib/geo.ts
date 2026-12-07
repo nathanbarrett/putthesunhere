@@ -22,6 +22,40 @@ export function offsetLngLat(origin: LngLat, east: number, north: number): LngLa
   return { lng: origin.lng + dLng / DEG, lat: origin.lat + dLat / DEG }
 }
 
+/** A point on the model's plane, in meters: x east, y north before any rotation. */
+export type PlanePoint = { x: number; y: number }
+
+/** Normalize an angle to [0, 360). */
+export function normalizeDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360
+}
+
+/** Turn a point on the plane clockwise (seen from above) by `deg` around the Sun. */
+export function rotatePlane(p: PlanePoint, deg: number): PlanePoint {
+  if (!deg) return p
+  const t = deg * DEG
+  const c = Math.cos(t)
+  const s = Math.sin(t)
+  return { x: p.x * c + p.y * s, y: -p.x * s + p.y * c }
+}
+
+/** Where a point on the model's plane lands on the map, with the system turned `rotationDeg` clockwise. */
+export function planeToLngLat(sun: LngLat, p: PlanePoint, rotationDeg: number): LngLat {
+  const r = rotatePlane(p, rotationDeg)
+  return offsetLngLat(sun, r.x, r.y)
+}
+
+/** Compass bearing of a plane point from the Sun, in degrees clockwise from north. */
+export function bearingOf(p: PlanePoint): number {
+  return normalizeDeg(Math.atan2(p.x, p.y) / DEG)
+}
+
+/** The rotation that makes `body` (an unrotated plane point) point from the Sun toward `target`. */
+export function rotationToward(sun: LngLat, body: PlanePoint, target: LngLat): number {
+  const m = metersBetween(sun, target)
+  return normalizeDeg(bearingOf({ x: m.east, y: m.north }) - bearingOf(body))
+}
+
 /** Meters east and north from `origin` to `p`, the inverse of offsetLngLat. */
 export function metersBetween(origin: LngLat, p: LngLat): { east: number; north: number } {
   return {

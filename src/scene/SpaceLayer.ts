@@ -9,9 +9,10 @@ import * as THREE from 'three'
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MlMap } from 'maplibre-gl'
 import { BODIES, type Body, type BodyId } from '../data/bodies'
 import { kmToModelMeters } from '../lib/scale'
-import { metersPerPixel, offsetLngLat, type LngLat } from '../lib/geo'
+import { metersPerPixel, planeToLngLat, type LngLat } from '../lib/geo'
 import type { Positions } from '../lib/ephemeris'
 import { createGlowMaterial, createGroundLightMaterial, createSunMaterial } from './materials'
+import { createRingGeometry } from './saturnRings'
 
 export type SceneInputs = {
   sun: LngLat
@@ -19,6 +20,8 @@ export type SceneInputs = {
   simTimeMs: number
   trueSize: boolean
   hidden: boolean
+  /** Degrees the whole system is turned clockwise around the Sun. */
+  rotationDeg: number
 }
 
 /** Screen sizes for the enlarged ("findable") mode, as a radius in CSS pixels. */
@@ -121,17 +124,6 @@ export class SpaceLayer implements CustomLayerInterface {
   }
 
   private makeSaturnRings(): THREE.Mesh {
-    // Inner and outer edges of the main rings in Saturn radii (C ring to A ring).
-    const inner = 1.24
-    const outer = 2.27
-    const geo = new THREE.RingGeometry(inner, outer, 128, 1)
-    const pos = geo.attributes.position
-    const uv = geo.attributes.uv
-    const v = new THREE.Vector3()
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i)
-      uv.setXY(i, (v.length() - inner) / (outer - inner), 0.5)
-    }
     const material = new THREE.MeshLambertMaterial({
       color: 0xffffff,
       side: THREE.DoubleSide,
@@ -144,8 +136,7 @@ export class SpaceLayer implements CustomLayerInterface {
       material.map = tex
       material.needsUpdate = true
     })
-    const ring = new THREE.Mesh(geo, material)
-    ring.rotation.x = -Math.PI / 2
+    const ring = new THREE.Mesh(createRingGeometry(), material)
     ring.frustumCulled = false
     return ring
   }
@@ -216,12 +207,12 @@ export class SpaceLayer implements CustomLayerInterface {
           dist = Math.max(dist, earthR * 1.8 + r * 1.5)
         }
         const k = dist / Math.hypot(off.x, off.y)
-        at = offsetLngLat(input.sun, pos.earth.x + off.x * k, pos.earth.y + off.y * k)
+        at = planeToLngLat(input.sun, { x: pos.earth.x + off.x * k, y: pos.earth.y + off.y * k }, input.rotationDeg)
       } else {
         const p = pos[id]
         if (!input.trueSize) r = Math.max(r, Math.min(PLANET_ICON_PX * mpp, 0.2 * Math.hypot(p.x, p.y)))
         if (id === 'earth') earthR = r
-        at = offsetLngLat(input.sun, p.x, p.y)
+        at = planeToLngLat(input.sun, p, input.rotationDeg)
       }
       this.drawn[id] = at
       node.group.position.copy(toLocal(at, r))

@@ -3,10 +3,11 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { BODIES, type BodyId } from './data/bodies'
 import { buildQuery, readUrl } from './lib/url'
 import { SolarMap } from './map/SolarMap'
-import { state } from './state'
+import { setRotation, state } from './state'
 import InfoCard from './components/InfoCard.vue'
 import SearchBox from './components/SearchBox.vue'
 import TimeBar from './components/TimeBar.vue'
+import RotationControl from './components/RotationControl.vue'
 
 const mapEl = ref<HTMLElement>()
 const solar = shallowRef<SolarMap>()
@@ -19,6 +20,7 @@ if (fromUrl.sun) {
   state.sun = fromUrl.sun
   showHint.value = false
 }
+if (fromUrl.rotation) setRotation(fromUrl.rotation)
 if (fromUrl.time !== null) {
   state.simTime = fromUrl.time
   state.live = false
@@ -43,11 +45,11 @@ onBeforeUnmount(() => solar.value?.destroy())
 // Keep the address bar's share link current, at most once a second.
 let urlTimer: number | undefined
 watch(
-  () => [state.sun.lat, state.sun.lng, state.live, state.live ? 0 : Math.round(state.simTime / 60_000)],
+  () => [state.sun.lat, state.sun.lng, state.rotation, state.live, state.live ? 0 : Math.round(state.simTime / 60_000)],
   () => {
     window.clearTimeout(urlTimer)
     urlTimer = window.setTimeout(() => {
-      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime))
+      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime, state.rotation))
     }, 1000)
   },
 )
@@ -64,7 +66,7 @@ function startLap() {
 
 const copied = ref(false)
 async function share() {
-  const url = location.origin + buildQuery(state.sun, state.live ? null : state.simTime)
+  const url = location.origin + buildQuery(state.sun, state.live ? null : state.simTime, state.rotation)
   try {
     if (navigator.share) await navigator.share({ title: 'Put the Sun Here', url })
     else {
@@ -128,6 +130,7 @@ async function share() {
     </div>
     <div class="bottom__row">
       <TimeBar />
+      <RotationControl />
       <label class="size-toggle" :title="'Show every body at its real size at this scale'">
         <input v-model="state.trueSize" type="checkbox" />
         <span>{{ state.trueSize ? 'True size: the planets are specks' : 'Planets enlarged so you can find them' }}</span>

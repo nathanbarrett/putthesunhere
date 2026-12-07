@@ -16,10 +16,10 @@ import type { FeatureCollection } from 'geojson'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { BELTS, BODIES, PROXIMA, type BodyId } from '../data/bodies'
 import { orbitPath, positionsAt, type PlanePoint, type Positions } from '../lib/ephemeris'
-import { greatCirclePath, offsetLngLat, type LngLat } from '../lib/geo'
+import { greatCirclePath, offsetLngLat, planeToLngLat, rotationToward, type LngLat } from '../lib/geo'
 import { LIGHT_YEAR_KM, kmToModelMeters } from '../lib/scale'
 import { SpaceLayer } from '../scene/SpaceLayer'
-import { moveSun, state, type Selection } from '../state'
+import { moveSun, setRotation, state, type Selection } from '../state'
 
 setWorkerUrl(workerUrl)
 
@@ -55,6 +55,7 @@ export class SolarMap {
       simTimeMs: state.simTime,
       trueSize: state.trueSize,
       hidden: state.view !== 'solar',
+      rotationDeg: state.rotation,
     }))
 
     this.map = new MlMap({
@@ -88,6 +89,10 @@ export class SolarMap {
     watch(
       () => state.selected,
       (sel) => this.highlight(sel),
+    )
+    watch(
+      () => state.rotation,
+      () => this.updateRings(),
     )
   }
 
@@ -176,7 +181,7 @@ export class SolarMap {
       this.ringsBasis = state.simTime
     }
     const sun = state.sun
-    const ring = (pts: PlanePoint[]) => pts.map((p) => toCoord(offsetLngLat(sun, p.x, p.y)))
+    const ring = (pts: PlanePoint[]) => pts.map((p) => toCoord(planeToLngLat(sun, p, state.rotation)))
     const circle = (rM: number) =>
       Array.from({ length: 361 }, (_, i) => {
         const a = (i / 360) * Math.PI * 2
@@ -308,17 +313,26 @@ export class SolarMap {
 
   private bindPlaceSun() {
     const offer = (at: LngLat) => {
-      const btn = document.createElement('button')
-      btn.className = 'place-sun-btn'
-      btn.textContent = '☀ Put the Sun here'
+      const menu = document.createElement('div')
+      menu.className = 'place-sun-menu'
       const popup = new Popup({ closeButton: false, className: 'place-sun-popup', offset: 8 })
-        .setLngLat(at)
-        .setDOMContent(btn)
-        .addTo(this.map)
-      btn.addEventListener('click', () => {
-        popup.remove()
-        moveSun(at)
-      })
+      const add = (label: string, primary: boolean, act: () => void) => {
+        const btn = document.createElement('button')
+        btn.className = primary ? 'place-sun-btn' : 'place-sun-btn place-sun-btn--quiet'
+        btn.textContent = label
+        btn.addEventListener('click', () => {
+          popup.remove()
+          act()
+        })
+        menu.append(btn)
+      }
+      add('☀ Put the Sun here', true, () => moveSun(at))
+      // Turn the whole system so the selected planet (or Earth) points at this spot.
+      const sel = state.selected
+      const id: BodyId = sel && sel in this.positions && sel !== 'sun' ? (sel as BodyId) : 'earth'
+      const name = BODIES.find((b) => b.id === id)!.name.replace(/^The /, '')
+      add(`↻ Point ${name} here`, false, () => setRotation(rotationToward(state.sun, this.positions[id], at)))
+      popup.setLngLat(at).setDOMContent(menu).addTo(this.map)
     }
     this.map.on('contextmenu', (e) => {
       if (state.view === 'solar') offer(e.lngLat)

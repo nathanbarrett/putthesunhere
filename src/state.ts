@@ -29,6 +29,11 @@ export const state = reactive({
   playing: true,
   speed: 1 as number,
   selected: null as Selection,
+  /**
+   * How far the whole system is turned around the Sun, in degrees clockwise seen from above.
+   * 0 puts the March-equinox direction due east.
+   */
+  rotation: 0,
   /** Show bodies at their true size instead of enlarged so they can be found. */
   trueSize: false,
   /** 'solar' is the normal map; 'lap' is the globe showing the walk to Proxima Centauri. */
@@ -42,6 +47,11 @@ export const state = reactive({
 export function moveSun(to: LngLat) {
   state.sun = { lng: to.lng, lat: to.lat }
   state.sunMoves++
+}
+
+/** Set the rotation, kept in [0, 360) and to 0.01°. */
+export function setRotation(deg: number) {
+  state.rotation = Math.round((((deg % 360) + 360) % 360) * 100) / 100
 }
 
 export function goLive() {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { BELTS, BODY_BY_ID, MILKY_WAY, PROXIMA, type BodyId } from '../data/bodies'
 import { formatDuration, formatModelLength, formatModelSpeed, formatRealKm, formatWalk } from '../lib/format'
-import { offsetLngLat, type LngLat } from '../lib/geo'
+import { planeToLngLat, type LngLat } from '../lib/geo'
 import {
   EARTH_CIRCUMFERENCE_KM,
   LIGHT_YEAR_KM,
@@ -27,7 +27,7 @@ const where = computed<LngLat | null>(() => {
   const p = state.positions
   if (!b || !p) return null
   if (b.id === 'sun') return state.sun
-  return offsetLngLat(state.sun, p[b.id].x, p[b.id].y)
+  return planeToLngLat(state.sun, p[b.id], state.rotation)
 })
 
 const distanceKm = computed(() => (body.value && state.positions ? state.positions.distanceKm[body.value.id] : 0))
@@ -60,18 +60,6 @@ watch(
 watch(sel, () => {
   near.value = null
   lookedUp = null
-})
-
-const walkLink = computed(() => {
-  const w = where.value
-  if (!w || body.value?.id === 'sun') return null
-  const q = new URLSearchParams({
-    api: '1',
-    origin: `${state.sun.lat},${state.sun.lng}`,
-    destination: `${w.lat},${w.lng}`,
-    travelmode: 'walking',
-  })
-  return `https://www.google.com/maps/dir/?${q}`
 })
 
 const proximaKm = kmToModelMeters(PROXIMA.distanceLy * LIGHT_YEAR_KM) / 1000
@@ -150,7 +138,6 @@ function close() {
       </ul>
       <div class="card__actions">
         <button class="btn btn--primary" @click="emit('fly', body.id)">Fly here</button>
-        <a v-if="walkLink" class="btn" :href="walkLink" target="_blank" rel="noopener">Walk there from the Sun</a>
       </div>
     </template>
 

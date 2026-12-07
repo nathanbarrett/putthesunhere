@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { BELTS, BODIES, BODY_BY_ID, PROXIMA } from '../data/bodies'
 import { orbitPath, positionsAt } from './ephemeris'
 import { formatDuration, formatModelLength, formatRealKm, formatWalk } from './format'
-import { greatCirclePath, metersBetween, offsetLngLat, parseLatLng } from './geo'
+import {
+  bearingOf,
+  greatCirclePath,
+  metersBetween,
+  offsetLngLat,
+  parseLatLng,
+  planeToLngLat,
+  rotatePlane,
+  rotationToward,
+} from './geo'
 import {
   EARTH_CIRCUMFERENCE_KM,
   LIGHT_YEAR_KM,
@@ -79,6 +88,22 @@ describe('geo', () => {
     const end = path[path.length - 1]
     expect(end[1]).toBeCloseTo(origin.lat, 1)
     expect(Math.abs(end[0] - origin.lng - 360)).toBeLessThan(0.5)
+  })
+
+  it('rotates the plane clockwise as seen from above', () => {
+    const east = rotatePlane({ x: 0, y: 100 }, 90) // north, turned 90° clockwise, points east
+    expect(east.x).toBeCloseTo(100, 9)
+    expect(east.y).toBeCloseTo(0, 9)
+    expect(bearingOf(rotatePlane({ x: 100, y: 0 }, 45))).toBeCloseTo(135, 9)
+  })
+
+  it('finds the rotation that points a body at a target', () => {
+    const earth = { x: -120, y: 90 }
+    const target = offsetLngLat(origin, 300, -300) // south-east of the Sun
+    const rot = rotationToward(origin, earth, target)
+    const landed = metersBetween(origin, planeToLngLat(origin, earth, rot))
+    expect(bearingOf({ x: landed.east, y: landed.north })).toBeCloseTo(135, 6)
+    expect(Math.hypot(landed.east, landed.north)).toBeCloseTo(150, 6)
   })
 
   it('parses lat, lng text', () => {

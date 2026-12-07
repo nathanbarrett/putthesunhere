@@ -5,7 +5,8 @@ import { GeoMoon, HelioVector, RotateVector, Rotation_EQJ_ECL, type Vector } fro
 import { BODIES, type Body, type BodyId } from '../data/bodies'
 import { AU_KM, kmToModelMeters } from './scale'
 
-export type PlanePoint = { x: number; y: number }
+import type { PlanePoint } from './geo'
+export type { PlanePoint }
 
 const EQJ_TO_ECL = Rotation_EQJ_ECL()
 
