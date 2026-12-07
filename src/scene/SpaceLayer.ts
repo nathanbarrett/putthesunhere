@@ -1,5 +1,6 @@
-// A MapLibre custom layer that draws the Sun and planets with three.js, inside the map's own
-// 3D scene: they sit on the ground, tilt with the camera and hide behind buildings.
+// A MapLibre custom layer that draws the Sun, planets, orbit rings and belts with three.js,
+// inside the map's own 3D scene: they tilt with the camera and hide behind buildings. The whole
+// system floats PLANE_HEIGHT_M above the ground, so the rings clear one-story buildings.
 //
 // Each frame the render origin is moved to the map's center, so every position three.js sees
 // is a few kilometers at most and 32-bit floats stay precise down to a marble at full zoom.
@@ -13,6 +14,23 @@ import { metersPerPixel, planeToLngLat, type LngLat } from '../lib/geo'
 import type { Positions } from '../lib/ephemeris'
 import { createGlowMaterial, createGroundLightMaterial, createSunMaterial } from './materials'
 import { createRingGeometry } from './saturnRings'
+import { GuideLine, beltFill, type LineStyle } from './guides'
+
+/**
+ * Height of the orbital plane above the ground, in meters: just above most one-story buildings
+ * (OpenMapTiles gives an untagged building 5 m, a one-level one 3.66 m). Bodies are centered on
+ * it; an enlarged body bigger than that rests on the ground instead.
+ */
+export const PLANE_HEIGHT_M = 7
+
+const ORBIT_STYLE: LineStyle = { color: '#c8d3f0', opacity: 0.45, widthPx: 1.2 }
+const ORBIT_SELECTED: LineStyle = { color: '#ffd27a', opacity: 0.95, widthPx: 2.2 }
+const BELT_EDGE: LineStyle = { color: '#9aa7c7', opacity: 0.35, widthPx: 1, dashPx: 5 }
+
+export type Guides = {
+  orbits: { id: BodyId; path: LngLat[] }[]
+  belts: { inner: LngLat[]; outer: LngLat[]; innerM: number; outerM: number }[]
+}
 
 export type SceneInputs = {
   sun: LngLat
@@ -43,6 +61,10 @@ export class SpaceLayer implements CustomLayerInterface {
 
   /** Where each body is drawn this frame (ground point under its center), for the labels. */
   readonly drawn: Partial<Record<BodyId, LngLat>> = {}
+  /** The screen point (CSS px) just under each body as drawn, for the labels. */
+  readonly drawnPx: Partial<Record<BodyId, { x: number; y: number }>> = {}
+  /** Height of each body's center above the ground, in meters. */
+  readonly drawnHeight: Partial<Record<BodyId, number>> = {}
 
   private map!: MlMap
   private renderer!: THREE.WebGLRenderer
@@ -59,6 +81,13 @@ export class SpaceLayer implements CustomLayerInterface {
   private textures = new THREE.TextureLoader()
   private startedAt = performance.now()
   private readonly sunRadiusM = kmToModelMeters(BODIES[0].diameterKm) / 2
+  /** Rings and belts, in meters around the Sun they were built for (guideSun). */
+  private guides = new THREE.Group()
+  private guideSun: LngLat | null = null
+  private orbitLines = new Map<BodyId, GuideLine>()
+  private beltEdges: GuideLine[] = []
+  private beltFills: THREE.Mesh[] = []
+  private selected: string | null = null
 
   constructor(private inputs: () => SceneInputs) {}
 
@@ -97,6 +126,49 @@ export class SpaceLayer implements CustomLayerInterface {
       this.planets.push(this.makePlanet(body, lowDetail))
     }
     for (const o of [this.sunMesh, this.sunGhost, this.glow, this.ground]) o.frustumCulled = false
+    this.scene.add(this.guides)
+  }
+
+  /** Rebuild the orbit rings and belts: paths as lng/lat, so they match the bodies exactly. */
+  setGuides(sun: LngLat, guides: Guides) {
+    this.guideSun = sun
+    const base = MercatorCoordinate.fromLngLat(sun, 0)
+    const s = base.meterInMercatorCoordinateUnits()
+    const toSun = (p: LngLat) => {
+      const m = MercatorCoordinate.fromLngLat(p, 0)
+      return new THREE.Vector3((m.x - base.x) / s, PLANE_HEIGHT_M, (m.y - base.y) / s)
+    }
+    for (const o of guides.orbits) {
+      const pts = o.path.map(toSun)
+      const line = this.orbitLines.get(o.id)
+      if (line) line.setPoints(pts)
+      else {
+        const l = new GuideLine(pts, o.id === this.selected ? ORBIT_SELECTED : ORBIT_STYLE)
+        this.orbitLines.set(o.id, l)
+        this.guides.add(l)
+      }
+    }
+    guides.belts.forEach((b, i) => {
+      for (const [j, path] of [b.inner, b.outer].entries()) {
+        const k = i * 2 + j
+        const pts = path.map(toSun)
+        if (this.beltEdges[k]) this.beltEdges[k].setPoints(pts)
+        else {
+          this.beltEdges[k] = new GuideLine(pts, BELT_EDGE)
+          this.guides.add(this.beltEdges[k])
+        }
+      }
+      if (!this.beltFills[i]) {
+        this.beltFills[i] = beltFill(b.innerM, b.outerM, PLANE_HEIGHT_M)
+        this.guides.add(this.beltFills[i])
+      }
+    })
+  }
+
+  /** Highlight the selected body's orbit. */
+  setSelected(id: string | null) {
+    this.selected = id
+    for (const [bodyId, line] of this.orbitLines) line.setStyle(bodyId === id ? ORBIT_SELECTED : ORBIT_STYLE)
   }
 
   private makePlanet(body: Body, lowDetail: boolean): PlanetNode {
@@ -171,8 +243,31 @@ export class SpaceLayer implements CustomLayerInterface {
     const pos = input.positions
     const sunR = input.trueSize ? this.sunRadiusM : Math.max(this.sunRadiusM, Math.min(SUN_ICON_PX * mpp, 20))
 
-    // The Sun, resting on the ground.
-    const sunCenter = toLocal(input.sun, sunR)
+    // Rings and belts: built in meters around the Sun, placed and scaled into local meters.
+    if (this.guideSun) {
+      const g = MercatorCoordinate.fromLngLat(this.guideSun, 0)
+      const k = g.meterInMercatorCoordinateUnits() / s
+      this.guides.position.set((g.x - origin.x) / s, 0, (g.y - origin.y) / s)
+      this.guides.scale.set(k, 1, k)
+      const canvas = this.map.getCanvas()
+      const dpr = canvas.width / Math.max(1, canvas.clientWidth)
+      for (const l of this.orbitLines.values()) l.update(canvas.width, canvas.height, dpr, mpp)
+      for (const l of this.beltEdges) l.update(canvas.width, canvas.height, dpr, mpp)
+    }
+
+    // Screen point (CSS px) of a local position, for the labels.
+    const canvasEl = this.map.getCanvas()
+    const screenOf = (v: THREE.Vector3) => {
+      const c = new THREE.Vector4(v.x, v.y, v.z, 1).applyMatrix4(this.camera.projectionMatrix)
+      if (c.w <= 0) return undefined
+      return { x: ((c.x / c.w + 1) / 2) * canvasEl.clientWidth, y: ((1 - c.y / c.w) / 2) * canvasEl.clientHeight }
+    }
+
+    // The Sun, centered on the plane, or resting on the ground when it's drawn bigger than that.
+    const sunY = Math.max(PLANE_HEIGHT_M, sunR)
+    const sunCenter = toLocal(input.sun, sunY)
+    this.drawnHeight.sun = sunY
+    this.drawnPx.sun = screenOf(toLocal(input.sun, sunY - sunR))
     this.sunMesh.position.copy(sunCenter)
     this.sunMesh.scale.setScalar(sunR)
     this.sunGhost.position.copy(sunCenter)
@@ -215,7 +310,10 @@ export class SpaceLayer implements CustomLayerInterface {
         at = planeToLngLat(input.sun, p, input.rotationDeg)
       }
       this.drawn[id] = at
-      node.group.position.copy(toLocal(at, r))
+      const y = Math.max(PLANE_HEIGHT_M, r)
+      this.drawnHeight[id] = y
+      this.drawnPx[id] = screenOf(toLocal(at, y - r))
+      node.group.position.copy(toLocal(at, y))
       node.group.scale.setScalar(r)
       node.spin.rotation.y = ((t / (node.body.rotationHours * 3600)) % 1) * Math.PI * 2
     }
@@ -226,6 +324,7 @@ export class SpaceLayer implements CustomLayerInterface {
   }
 
   onRemove() {
+    for (const l of [...this.orbitLines.values(), ...this.beltEdges]) l.dispose()
     this.renderer.dispose()
   }
 }

@@ -13,9 +13,10 @@ These were worked through with Nathan before any code was written. Don't change 
 | Scale | Fixed **1 : 1,000,000,000**. 1 m on the map = 1 million km. Users can't change it. |
 | Sizes vs distances | Distances are always true. Bodies are drawn **enlarged so they can be found** (a fixed size on screen, capped so they never swallow a neighbor's orbit), with a **True size** toggle. The UI says when they're enlarged. |
 | Positions | Each body sits where it **really is right now** (astronomy-engine), moving live, with a time bar: speeds from live to 1 year/s and a ±100-year scrub. |
-| Orientation | The ecliptic plane lies flat on the ground. +x (the March equinox direction) points **east**, ecliptic north is up, so planets orbit **counterclockwise** seen from above. That is the default; visitors can turn the whole system clockwise around the Sun (`state.rotation`, degrees) with the Rotate dial (drag, Shift-drag for 10× finer, ±0.1/1/10° nudges, exact entry) or right-click → "Point Earth/the selected planet here". Every position goes through `planeToLngLat` in `lib/geo.ts`, which applies it. |
+| Height | The whole system floats **7 m up** (`PLANE_HEIGHT_M` in `scene/SpaceLayer.ts`), just above most one-story buildings (OpenMapTiles gives those 4–5 m; two stories are ~8 m, so rings pass behind them). Bodies are centered on the plane; an enlarged body bigger than that rests on the ground. |
+| Orientation | The ecliptic plane lies flat, level with the ground. +x (the March equinox direction) points **east**, ecliptic north is up, so planets orbit **counterclockwise** seen from above. That is the default; visitors can turn the whole system clockwise around the Sun (`state.rotation`, degrees) with the Rotate dial (drag, Shift-drag for 10× finer, ±0.1/1/10° nudges, exact entry) or right-click → "Point Earth/the selected planet here". Every position goes through `planeToLngLat` in `lib/geo.ts`, which applies it. |
 | Map | MapLibre GL + OpenFreeMap's dark style (free, no key), with 3D buildings swapped in for flat footprints. No Google, no Mapbox, no keys anywhere. |
-| The Sun | An animated three.js shader (granulation, dark sunspots, limb darkening, glow) resting on the ground. It lights the scene instead of casting a shadow: a warm pool of light on the ground, and each planet's day side faces it. A ghost of it shows through buildings. |
+| The Sun | An animated three.js shader (granulation, dark sunspots, limb darkening, glow) on the orbital plane. It lights the scene instead of casting a shadow: a warm pool of light on the ground, and each planet's day side faces it. A ghost of it shows through buildings. |
 | First visit | The Sun starts on the lawn just east of the Washington Monument. No location prompt on load. |
 | Moving the Sun | Search (Photon), "use my location", typed `lat, lng`, or right-click / long-press the map. |
 | Sharing | The URL is the whole state: `?at=lat,lng` and `&t=<ISO date>` when not live, `&rot=<deg>` when turned. No database, no server code. |
@@ -34,8 +35,9 @@ src/
   lib/format.ts         Human-friendly lengths, distances, durations.
   lib/url.ts            Reading and writing the share link.
   state.ts              The shared reactive state (Sun position, clock, selection, modes).
-  map/SolarMap.ts       The map: style, orbit/belt layers, labels, the clock loop, camera, the lap.
-  scene/SpaceLayer.ts   MapLibre custom layer drawing the Sun and planets with three.js.
+  map/SolarMap.ts       The map: style, orbit/belt paths, labels, the clock loop, camera, the lap.
+  scene/SpaceLayer.ts   MapLibre custom layer drawing the Sun, planets, orbit rings and belts with three.js.
+  scene/guides.ts       Screen-space ribbon lines (with near-plane clipping) and belt fills for the rings.
   scene/materials.ts    Shaders: the Sun, its glow, the ground light.
   scene/saturnRings.ts  Saturn's ring geometry, shared by the map and the card stage.
   scene/compare/        The card stage: CompareScene (renderer, lights, camera) and objects (marble, pea, citrus, ping-pong table…).
@@ -46,6 +48,7 @@ public/textures/        Planet textures, Solar System Scope, CC BY 4.0 (credited
 
 Things that are easy to get wrong:
 
+- **Raised rings.** MapLibre line layers can't leave the ground, so orbits and belts are three.js ribbons in SpaceLayer. Their paths come in as lng/lat (via `planeToLngLat`) so they line up with the bodies exactly. Labels are offset to sit under the floating body (`drawnPx`), and `flyToBody` aims at the ground point behind the body along the line of sight; `flyTo` ignores `elevation`.
 - **Precision.** SpaceLayer moves the render origin to the map center every frame and works in meters. Don't switch to absolute mercator coordinates: a 1.27 cm marble at full zoom needs that.
 - **three.js camera.** MapLibre's matrix is the whole camera transform, so three's view matrix is the identity. Use Lambert (diffuse) materials for planets. Anything that needs the view direction takes `uCameraPos` as a uniform, as the Sun shader does.
 - **MapLibre 6 worker.** It loads its tile worker as a module worker by URL. `SolarMap.ts` imports it with `?worker&url` and calls `setWorkerUrl`, and `vite.config.ts` sets `worker.format: 'es'`. Without both, the map is blank.

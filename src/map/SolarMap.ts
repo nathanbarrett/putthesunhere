@@ -1,5 +1,6 @@
-// The map: a dark OpenFreeMap style with 3D buildings, orbit rings and belts as map layers,
-// the three.js SpaceLayer on top, HTML labels for every body, the clock, and the Proxima lap.
+// The map: a dark OpenFreeMap style with 3D buildings, the three.js SpaceLayer (bodies, orbit
+// rings and belts, floating just above one-story roofs), HTML labels for every body, the clock,
+// and the Proxima lap.
 
 import {
   setWorkerUrl,
@@ -123,38 +124,7 @@ export class SolarMap {
 
   private addLayers() {
     const map = this.map
-    map.addSource('orbits', { type: 'geojson', data: emptyFC() })
-    map.addSource('belts', { type: 'geojson', data: emptyFC() })
     map.addSource('lap', { type: 'geojson', data: emptyFC() })
-
-    const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
-    map.addLayer(
-      { id: 'belts-fill', type: 'fill', source: 'belts', paint: { 'fill-color': '#9aa7c7', 'fill-opacity': 0.05 } },
-      firstSymbol,
-    )
-    map.addLayer(
-      {
-        id: 'belts-edge',
-        type: 'line',
-        source: 'belts',
-        paint: { 'line-color': '#9aa7c7', 'line-opacity': 0.35, 'line-width': 1, 'line-dasharray': [2, 3] },
-      },
-      firstSymbol,
-    )
-    map.addLayer(
-      {
-        id: 'orbits',
-        type: 'line',
-        source: 'orbits',
-        layout: { 'line-join': 'round' },
-        paint: {
-          'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#ffd27a', '#c8d3f0'],
-          'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.95, 0.45],
-          'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 2.2, 1.2],
-        },
-      },
-      firstSymbol,
-    )
     map.addLayer({
       id: 'lap-glow',
       type: 'line',
@@ -183,39 +153,25 @@ export class SolarMap {
       this.ringsBasis = state.simTime
     }
     const sun = state.sun
-    const ring = (pts: PlanePoint[]) => pts.map((p) => toCoord(planeToLngLat(sun, p, state.rotation)))
+    const ring = (pts: PlanePoint[]) => pts.map((p) => planeToLngLat(sun, p, state.rotation))
     const circle = (rM: number) =>
       Array.from({ length: 361 }, (_, i) => {
         const a = (i / 360) * Math.PI * 2
-        return toCoord(offsetLngLat(sun, rM * Math.cos(a), rM * Math.sin(a)))
+        return offsetLngLat(sun, rM * Math.cos(a), rM * Math.sin(a))
       })
-    const orbits = this.map.getSource('orbits') as GeoJSONSource | undefined
-    const belts = this.map.getSource('belts') as GeoJSONSource | undefined
-    orbits?.setData({
-      type: 'FeatureCollection',
-      features: this.rings.map((r, i) => ({
-        type: 'Feature',
-        id: i + 1,
-        properties: { body: r.id },
-        geometry: { type: 'LineString', coordinates: ring(r.points) },
-      })),
-    })
-    belts?.setData({
-      type: 'FeatureCollection',
-      features: BELTS.map((b) => ({
-        type: 'Feature',
-        properties: { belt: b.id },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [circle(kmToModelMeters(b.outerKm)), circle(kmToModelMeters(b.innerKm)).reverse()],
-        },
+    this.layer.setGuides(sun, {
+      orbits: this.rings.map((r) => ({ id: r.id, path: ring(r.points) })),
+      belts: BELTS.map((b) => ({
+        inner: circle(kmToModelMeters(b.innerKm)),
+        outer: circle(kmToModelMeters(b.outerKm)),
+        innerM: kmToModelMeters(b.innerKm),
+        outerM: kmToModelMeters(b.outerKm),
       })),
     })
   }
 
   private highlight(sel: Selection) {
-    if (!this.map.getSource('orbits')) return
-    this.rings.forEach((r, i) => this.map.setFeatureState({ source: 'orbits', id: i + 1 }, { selected: r.id === sel }))
+    this.layer.setSelected(sel)
   }
 
   // ---- Labels ----------------------------------------------------------------------------
@@ -254,6 +210,9 @@ export class SolarMap {
       const at = this.layer.drawn[id as BodyId] ?? state.sun
       marker.setLngLat(at)
       const px = this.map.project([at.lng, at.lat])
+      // Bodies float above the ground: hang the label just under the body, not its ground point.
+      const under = this.layer.drawnPx[id as BodyId]
+      marker.setOffset(under ? [under.x - px.x, under.y - px.y + 4] : [0, 4])
       let hidden = hideAll
       if (id !== 'sun') {
         const near = id === 'moon' ? earthPx : sunPx
@@ -303,7 +262,13 @@ export class SolarMap {
     const d = id === 'sun' ? 0 : Math.hypot(this.positions[id].x, this.positions[id].y)
     // Zoom so the body's distance from the Sun fills roughly a third of the screen, capped close in.
     const zoom = id === 'sun' ? HOME_VIEW.zoom : id === 'moon' ? 22.5 : Math.min(21, Math.log2(4e7 / Math.max(d, 1)) - 2.2)
-    this.map.flyTo({ center: [at.lng, at.lat], zoom, pitch: 55, duration: 2200 })
+    // The body floats above the ground, so aim at the ground point straight behind it along the
+    // line of sight: `height · tan(pitch)` further on in the direction the camera faces.
+    const pitch = 55
+    const ahead = (this.layer.drawnHeight[id] ?? 0) * Math.tan((pitch * Math.PI) / 180)
+    const bearing = (this.map.getBearing() * Math.PI) / 180
+    const center = offsetLngLat(at, ahead * Math.sin(bearing), ahead * Math.cos(bearing))
+    this.map.flyTo({ center: [center.lng, center.lat], zoom, pitch, duration: 2200 })
   }
 
   /** Zoom out far enough to see the whole solar system, out past Neptune. */
@@ -414,10 +379,6 @@ export class SolarMap {
     this.stopWatch()
     this.map.remove()
   }
-}
-
-function toCoord(p: LngLat): [number, number] {
-  return [p.lng, p.lat]
 }
 
 function emptyFC(): FeatureCollection {
