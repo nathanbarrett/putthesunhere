@@ -2,7 +2,7 @@
 
 A one-page site that shrinks the solar system to **1 to 1 billion** and lays it on a real map. A visitor puts a 1.39 m Sun at any address or lat, lng, and every planet lands where it really is today, at its true distance. Earth is a 1.27 cm marble 150 m away, Neptune is 4.5 km out, and the nearest star would be a lap around the whole Earth.
 
-Live at <https://putthesunhere.com> (once the domain is connected; until then <https://putthesunhere.nathan-barrett.workers.dev>). The repo is `nathanbarrett/putthesunhere` on GitHub, **private** for now. It's a personal project, not a Station area.
+Live at <https://putthesunhere.com> (also `www.` and <https://putthesunhere.nathan-barrett.workers.dev>). The repo is `nathanbarrett/putthesunhere` on GitHub, **private** for now. It's a personal project, not a Station area.
 
 ## Decisions that are settled
 
@@ -67,7 +67,7 @@ Check visual changes in a real browser with WebGL2. Claude's built-in browser pa
 
 - Cloudflare Worker `putthesunhere` on Nathan's personal account, static assets only (`wrangler.jsonc`). Deploy with plain `wrangler deploy`. **Never pass `--env`**: it creates a second Worker the domain doesn't point at.
 - `.github/workflows/deploy.yml` runs lint, typecheck, tests and build on every PR and push to `main`, then deploys on push to `main`. It needs the repo secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, no IP filter) and `CLOUDFLARE_ACCOUNT_ID`; without them the deploy step is skipped with a notice.
-- The domain `putthesunhere.com` is attached as a Worker custom domain (`routes` in `wrangler.jsonc`) once it's registered in the account.
+- `putthesunhere.com` and `www.putthesunhere.com` are Worker custom domains (`routes` in `wrangler.jsonc`). The domain is registered through Cloudflare in Nathan's account, so DNS and certificates are automatic.
 
 ## Third-party services and credits
 
