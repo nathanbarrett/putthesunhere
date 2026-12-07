@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { BODIES, type BodyId } from './data/bodies'
+import { buildQuery, readUrl } from './lib/url'
+import { SolarMap } from './map/SolarMap'
+import { state } from './state'
+import InfoCard from './components/InfoCard.vue'
+import SearchBox from './components/SearchBox.vue'
+import TimeBar from './components/TimeBar.vue'
+
+const mapEl = ref<HTMLElement>()
+const solar = shallowRef<SolarMap>()
+const lapDone = ref(false)
+const showHint = ref(true)
+
+// Read the share link before the map starts, so it opens where the link says.
+const fromUrl = readUrl(location.search)
+if (fromUrl.sun) {
+  state.sun = fromUrl.sun
+  showHint.value = false
+}
+if (fromUrl.time !== null) {
+  state.simTime = fromUrl.time
+  state.live = false
+  state.playing = false
+}
+
+const noWebGL = ref(false)
+
+onMounted(() => {
+  try {
+    solar.value = new SolarMap(mapEl.value!)
+  } catch (e) {
+    console.error(e)
+    noWebGL.value = true
+    return
+  }
+  if (import.meta.env.DEV) (window as unknown as { solar: SolarMap }).solar = solar.value
+  solar.value.map.once('movestart', () => (showHint.value = false))
+})
+onBeforeUnmount(() => solar.value?.destroy())
+
+// Keep the address bar's share link current, at most once a second.
+let urlTimer: number | undefined
+watch(
+  () => [state.sun.lat, state.sun.lng, state.live, state.live ? 0 : Math.round(state.simTime / 60_000)],
+  () => {
+    window.clearTimeout(urlTimer)
+    urlTimer = window.setTimeout(() => {
+      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime))
+    }, 1000)
+  },
+)
+
+function select(id: BodyId) {
+  state.selected = id
+  solar.value?.flyToBody(id)
+}
+
+function startLap() {
+  lapDone.value = false
+  solar.value?.startLap(() => (lapDone.value = true))
+}
+
+const copied = ref(false)
+async function share() {
+  const url = location.origin + buildQuery(state.sun, state.live ? null : state.simTime)
+  try {
+    if (navigator.share) await navigator.share({ title: 'Put the Sun Here', url })
+    else {
+      await navigator.clipboard.writeText(url)
+      copied.value = true
+      setTimeout(() => (copied.value = false), 2000)
+    }
+  } catch {
+    /* the user closed the share sheet */
+  }
+}
+</script>
+
+<template>
+  <div ref="mapEl" class="map"></div>
+  <div v-if="noWebGL" class="no-webgl">
+    <h2>This map needs WebGL2</h2>
+    <p>Your browser can't draw 3D graphics here. Try a recent Chrome, Firefox, Safari or Edge, with hardware acceleration on.</p>
+  </div>
+
+  <header class="top">
+    <div class="brand">
+      <h1>Put the Sun Here</h1>
+      <p>The solar system at 1 : 1,000,000,000 · 1 m here is a million km in space</p>
+    </div>
+    <SearchBox />
+    <p v-if="showHint" class="hint">Put the Sun anywhere: search above, or right-click / long-press the map.</p>
+  </header>
+
+  <nav v-if="state.view === 'solar'" class="views">
+    <button class="btn" @click="solar?.flyHome()">☀ Back to the Sun</button>
+    <button class="btn" @click="solar?.flyOverview()">See it all</button>
+    <button class="btn" @click="state.selected = 'proxima'">Beyond the map</button>
+    <button class="btn" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
+  </nav>
+
+  <div v-if="state.view === 'lap'" class="lap-panel">
+    <p v-if="!lapDone">Walking to the nearest star, at 1 to 1 billion…</p>
+    <template v-else>
+      <p>
+        <strong>One lap around the whole Earth, and a little more.</strong> That's how far the nearest star would be from your
+        1.39 m Sun.
+      </p>
+    </template>
+    <button class="btn btn--primary" @click="solar?.endLap()">Back to the solar system</button>
+  </div>
+
+  <InfoCard v-if="state.view === 'solar'" @fly="(id) => solar?.flyToBody(id)" @lap="startLap" />
+
+  <footer v-if="state.view === 'solar'" class="bottom">
+    <div class="rail" role="toolbar" aria-label="Bodies">
+      <button
+        v-for="b in BODIES"
+        :key="b.id"
+        class="rail__chip"
+        :class="{ 'is-active': state.selected === b.id }"
+        @click="select(b.id)"
+      >
+        <span class="rail__dot" :style="{ background: b.color }"></span>{{ b.name.replace(/^The /, '') }}
+      </button>
+    </div>
+    <div class="bottom__row">
+      <TimeBar />
+      <label class="size-toggle" :title="'Show every body at its real size at this scale'">
+        <input v-model="state.trueSize" type="checkbox" />
+        <span>{{ state.trueSize ? 'True size: the planets are specks' : 'Planets enlarged so you can find them' }}</span>
+      </label>
+    </div>
+  </footer>
+</template>

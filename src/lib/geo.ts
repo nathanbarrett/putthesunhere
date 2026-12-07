@@ -1,0 +1,77 @@
+// Placing things on the map around the Sun.
+//
+// The model's plane is the plane of Earth's orbit (the ecliptic), laid flat on the ground:
+// +x (toward the March equinox) points east, +y (90° of ecliptic longitude) points north,
+// and ecliptic north is straight up. Seen from above, planets orbit counterclockwise, as
+// they really do seen from the north.
+
+export type LngLat = { lng: number; lat: number }
+
+/** WGS84 equatorial radius in meters, the sphere web maps project from. */
+export const EARTH_RADIUS_M = 6_378_137
+
+const DEG = Math.PI / 180
+
+/**
+ * The point `east` and `north` meters away from `origin`, on a local flat plane.
+ * Accurate to well under a meter across the ~6 km the solar system covers.
+ */
+export function offsetLngLat(origin: LngLat, east: number, north: number): LngLat {
+  const dLat = north / EARTH_RADIUS_M
+  const dLng = east / (EARTH_RADIUS_M * Math.cos(origin.lat * DEG))
+  return { lng: origin.lng + dLng / DEG, lat: origin.lat + dLat / DEG }
+}
+
+/** Meters east and north from `origin` to `p`, the inverse of offsetLngLat. */
+export function metersBetween(origin: LngLat, p: LngLat): { east: number; north: number } {
+  return {
+    east: (p.lng - origin.lng) * DEG * EARTH_RADIUS_M * Math.cos(origin.lat * DEG),
+    north: (p.lat - origin.lat) * DEG * EARTH_RADIUS_M,
+  }
+}
+
+/** Ground meters covered by one CSS pixel at a latitude and zoom (512 px tiles). */
+export function metersPerPixel(lat: number, zoom: number): number {
+  return (2 * Math.PI * EARTH_RADIUS_M * Math.cos(lat * DEG)) / (512 * Math.pow(2, zoom))
+}
+
+/**
+ * Points along a great circle leaving `start` at `bearingDeg`, for `distanceM` meters, on a
+ * sphere whose circumference is the real Earth's at the equator. Longitudes are unwrapped
+ * (they can go past ±180) so a line drawn through them never jumps across the map.
+ */
+export function greatCirclePath(
+  start: LngLat,
+  bearingDeg: number,
+  distanceM: number,
+  steps: number,
+  radiusM = EARTH_RADIUS_M,
+): [number, number][] {
+  const φ1 = start.lat * DEG
+  const λ1 = start.lng * DEG
+  const θ = bearingDeg * DEG
+  const out: [number, number][] = []
+  let prevLng = start.lng
+  for (let i = 0; i <= steps; i++) {
+    const δ = (distanceM * (i / steps)) / radiusM
+    const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ))
+    const λ2 =
+      λ1 + Math.atan2(Math.sin(θ) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2))
+    let lng = λ2 / DEG
+    while (lng - prevLng > 180) lng -= 360
+    while (lng - prevLng < -180) lng += 360
+    prevLng = lng
+    out.push([lng, φ2 / DEG])
+  }
+  return out
+}
+
+/** Parse "32.88, -96.73" (or with a space) into a point, or null. */
+export function parseLatLng(text: string): LngLat | null {
+  const m = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/)
+  if (!m) return null
+  const lat = Number(m[1])
+  const lng = Number(m[2])
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null
+  return { lng, lat }
+}

@@ -1,0 +1,81 @@
+# Put the Sun Here
+
+A one-page site that shrinks the solar system to **1 to 1 billion** and lays it on a real map. A visitor puts a 1.39 m Sun at any address or lat, lng, and every planet lands where it really is today, at its true distance. Earth is a 1.27 cm marble 150 m away, Neptune is 4.5 km out, and the nearest star would be a lap around the whole Earth.
+
+Live at <https://putthesunhere.com> (once the domain is connected; until then <https://putthesunhere.nathan-barrett.workers.dev>). The repo is `nathanbarrett/putthesunhere` on GitHub, **private** for now. It's a personal project, not a Station area.
+
+## Decisions that are settled
+
+These were worked through with Nathan before any code was written. Don't change them without asking him.
+
+| Decision | What it is |
+| --- | --- |
+| Scale | Fixed **1 : 1,000,000,000**. 1 m on the map = 1 million km. Users can't change it. |
+| Sizes vs distances | Distances are always true. Bodies are drawn **enlarged so they can be found** (a fixed size on screen, capped so they never swallow a neighbor's orbit), with a **True size** toggle. The UI says when they're enlarged. |
+| Positions | Each body sits where it **really is right now** (astronomy-engine), moving live, with a time bar: speeds from live to 1 year/s and a ±100-year scrub. |
+| Orientation | The ecliptic plane lies flat on the ground. +x (the March equinox direction) points **east**, ecliptic north is up, so planets orbit **counterclockwise** seen from above. |
+| Map | MapLibre GL + OpenFreeMap's dark style (free, no key), with 3D buildings swapped in for flat footprints. No Google, no Mapbox, no keys anywhere. |
+| The Sun | An animated three.js shader (granulation, dark sunspots, limb darkening, glow) resting on the ground. It lights the scene instead of casting a shadow: a warm pool of light on the ground, and each planet's day side faces it. A ghost of it shows through buildings. |
+| First visit | The Sun starts on the lawn just east of the Washington Monument. No location prompt on load. |
+| Moving the Sun | Search (Photon), "use my location", typed `lat, lng`, or right-click / long-press the map. |
+| Sharing | The URL is the whole state: `?at=lat,lng` and `&t=<ISO date>` when not live. No database, no server code. |
+| Cards | Sun, 8 planets, Moon, Pluto; the asteroid and Kuiper belts; and "Beyond the map" cards for Proxima Centauri (with the globe lap animation) and the Milky Way. |
+| Not in v1 | **Galaxy mode** (a second scale where the Milky Way covers a continent) is deliberately left for later. Moons other than ours too. |
+| Stack | Vite + Vue 3 + TypeScript, served as static assets by a Cloudflare Worker. Not the Edge-Vue template: there is no API and no database. |
+
+## How the code fits together
+
+```
+src/
+  data/bodies.ts        Every body's real numbers (NASA fact sheets), comparison object, facts.
+  lib/scale.ts          The scale and unit conversions. The one place SCALE lives.
+  lib/ephemeris.ts      astronomy-engine → positions in model meters on the ecliptic plane.
+  lib/geo.ts            Meters ↔ lng/lat around the Sun, great circles, lat/lng parsing.
+  lib/format.ts         Human-friendly lengths, distances, durations.
+  lib/url.ts            Reading and writing the share link.
+  state.ts              The shared reactive state (Sun position, clock, selection, modes).
+  map/SolarMap.ts       The map: style, orbit/belt layers, labels, the clock loop, camera, the lap.
+  scene/SpaceLayer.ts   MapLibre custom layer drawing the Sun and planets with three.js.
+  scene/materials.ts    Shaders: the Sun, its glow, the ground light.
+  services/photon.ts    Place search and reverse lookup (photon.komoot.io).
+  components/           Vue UI: SearchBox, TimeBar, InfoCard, CompareArt.
+public/textures/        Planet textures, Solar System Scope, CC BY 4.0 (credited in the map attribution).
+```
+
+Things that are easy to get wrong:
+
+- **Precision.** SpaceLayer moves the render origin to the map center every frame and works in meters. Don't switch to absolute mercator coordinates: a 1.27 cm marble at full zoom needs that.
+- **three.js camera.** MapLibre's matrix is the whole camera transform, so three's view matrix is the identity. Use Lambert (diffuse) materials for planets. Anything that needs the view direction takes `uCameraPos` as a uniform, as the Sun shader does.
+- **MapLibre 6 worker.** It loads its tile worker as a module worker by URL. `SolarMap.ts` imports it with `?worker&url` and calls `setWorkerUrl`, and `vite.config.ts` sets `worker.format: 'es'`. Without both, the map is blank.
+- **Labels** are HTML markers. MapLibre sets an inline opacity on markers, so `.is-hidden` uses `!important`.
+- **Facts and numbers.** Every number on a card is computed from `data/bodies.ts` and `lib/scale.ts`. Don't hard-code results in text. Tests in `src/lib/lib.test.ts` check the scale, every everyday comparison (within 25%) and the ephemeris against known dates. Fun facts must be checkable against NASA; when unsure, leave a fact out.
+
+## Working on it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # vitest: scale, comparisons, formatting, geo, ephemeris
+npm run typecheck
+npm run lint
+npm run build      # typecheck + production build into dist/
+```
+
+Check visual changes in a real browser with WebGL2. Claude's built-in browser pane has none and shows the "needs WebGL2" message, so use Chrome. In dev, `window.solar` is the `SolarMap` instance, which helps with debugging (`solar.map.jumpTo(...)`).
+
+## Deploying
+
+- Cloudflare Worker `putthesunhere` on Nathan's personal account, static assets only (`wrangler.jsonc`). Deploy with plain `wrangler deploy`. **Never pass `--env`**: it creates a second Worker the domain doesn't point at.
+- `.github/workflows/deploy.yml` runs lint, typecheck, tests and build on every PR and push to `main`, then deploys on push to `main`. It needs the repo secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, no IP filter) and `CLOUDFLARE_ACCOUNT_ID`; without them the deploy step is skipped with a notice.
+- The domain `putthesunhere.com` is attached as a Worker custom domain (`routes` in `wrangler.jsonc`) once it's registered in the account.
+
+## Third-party services and credits
+
+- Map tiles and style: [OpenFreeMap](https://openfreemap.org), © OpenMapTiles, © OpenStreetMap contributors.
+- Geocoding: [Photon](https://photon.komoot.io) by Komoot, fair use. If the site gets busy, put a caching Worker in front of it rather than hammering it.
+- Textures: [Solar System Scope](https://www.solarsystemscope.com/textures/), CC BY 4.0. Pluto has no texture; it's drawn as a flat color.
+- Positions: [astronomy-engine](https://github.com/cosinekitty/astronomy), MIT.
+
+## Commits
+
+Never add AI attribution (no `Co-Authored-By` trailers, no "generated with" lines) to commits, PRs or comments in this repo.
