@@ -252,7 +252,8 @@ button {
   box-shadow: 0 6px 24px rgba(255, 160, 50, 0.4);
 }
 
-.maplibregl-ctrl-attrib {
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib.maplibregl-compact {
   background: rgba(10, 13, 20, 0.7) !important;
   color: var(--muted);
 }

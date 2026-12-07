@@ -68,8 +68,10 @@ export class SolarMap {
       canvasContextAttributes: { antialias: true },
       attributionControl: {
         compact: true,
-        customAttribution:
-          'Planet textures © <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0)',
+        customAttribution: [
+          'Textures © <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, clouds resized)',
+          'Pluto by <a href="https://science.nasa.gov/resource/pluto-global-color-map/" target="_blank" rel="noopener">NASA/JHUAPL/SwRI</a>',
+        ],
       },
     })
 
