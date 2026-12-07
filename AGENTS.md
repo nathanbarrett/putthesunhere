@@ -38,7 +38,7 @@ src/
   scene/SpaceLayer.ts   MapLibre custom layer drawing the Sun and planets with three.js.
   scene/materials.ts    Shaders: the Sun, its glow, the ground light.
   scene/saturnRings.ts  Saturn's ring geometry, shared by the map and the card stage.
-  scene/compare/        The card stage: CompareScene (renderer, lights, camera) and objects (marble, pea, citrus, mannequin…).
+  scene/compare/        The card stage: CompareScene (renderer, lights, camera) and objects (marble, pea, citrus, ping-pong table…).
   services/photon.ts    Place search and reverse lookup (photon.komoot.io).
   components/           Vue UI: SearchBox, TimeBar, RotationControl, InfoCard, CompareArt.
 public/textures/        Planet textures, Solar System Scope, CC BY 4.0 (credited in the map attribution).

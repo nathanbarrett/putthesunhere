@@ -6,7 +6,7 @@
 import { Body as AstroBody } from 'astronomy-engine'
 
 export type CompareArt =
-  | 'person'
+  | 'pingpong'
   | 'peppercorn'
   | 'marble'
   | 'lentil'
@@ -21,8 +21,12 @@ export type Comparison = {
   label: string
   /** Which drawing the card shows next to the body. */
   art: CompareArt
-  /** The real size of the everyday object, in meters (its diameter, or a person's height). */
+  /** The real size of the everyday object, in meters (its diameter, or the side it is measured by). */
   sizeM: number
+  /** How the card's lead finishes "Here it is 1.39 m across, about …", when "the size of <label>" reads badly. */
+  phrase?: string
+  /** The caption under the object, when "about <size>" is not enough, e.g. "1.525 m wide". */
+  caption?: string
 }
 
 export type BodyId =
@@ -74,7 +78,14 @@ export const BODIES: Body[] = [
     periodDays: 0,
     rotationHours: 609.12,
     tiltDeg: 7.25,
-    compare: { label: 'a 10-year-old', art: 'person', sizeM: 1.4 },
+    // A regulation table tennis table is 2.74 m long, 1.525 m wide and 76 cm high (ITTF).
+    compare: {
+      label: 'a ping-pong table',
+      art: 'pingpong',
+      sizeM: 1.525,
+      phrase: 'as wide as a ping-pong table',
+      caption: '1.525 m wide',
+    },
     texture: '2k_sun.jpg',
     color: '#ffb347',
     facts: [

@@ -22,7 +22,7 @@ onBeforeUnmount(() => scene?.dispose())
 
 const objectName = (b: Body) => b.compare.label.replace(/^an? /, '')
 const objectSize = (b: Body) =>
-  b.compare.art === 'person' ? `${b.compare.sizeM} m tall` : `about ${formatModelLength(b.compare.sizeM)}`
+  b.compare.caption ?? `about ${formatModelLength(b.compare.sizeM)}`
 </script>
 
 <template>

@@ -228,55 +228,118 @@ function sesame(size: number): THREE.Object3D {
   return shadowed(group)
 }
 
-/** A smooth art-store mannequin, `height` tall, standing relaxed. */
-function person(height: number): THREE.Object3D {
-  const H = height
-  const mat = new THREE.MeshStandardMaterial({ color: 0xd7dbe3, roughness: 0.55 })
-  const joint = new THREE.MeshStandardMaterial({ color: 0xb9bec9, roughness: 0.5 })
+/**
+ * A regulation ping-pong table, `width` across (1.525 m), 2.74 m long and 76 cm high, with its
+ * net, white lines, a paddle and a ball. Its width faces the camera, so it lines up with the Sun.
+ */
+function pingpong(width: number): THREE.Object3D {
+  const u = width / 1.525 // scene units per meter
+  const W = width
+  const L = 2.74 * u
+  const H = 0.76 * u
+  const top = 0.025 * u
   const g = new THREE.Group()
-  const capsule = (r: number, len: number) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 8, 16), mat)
-  const ball = (r: number) => new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), joint)
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(H * 0.068, 32, 24), mat)
-  head.scale.set(0.9, 1.1, 0.95)
-  head.position.y = H * 0.915
-  const neck = capsule(H * 0.022, H * 0.03)
-  neck.position.y = H * 0.83
-  const chest = capsule(H * 0.088, H * 0.12)
-  chest.scale.set(1.15, 1, 0.75)
-  chest.position.y = H * 0.68
-  const hips = capsule(H * 0.075, H * 0.04)
-  hips.scale.set(1.2, 1, 0.8)
-  hips.position.y = H * 0.52
-  g.add(head, neck, chest, hips)
+  const blue = new THREE.MeshStandardMaterial({ color: 0x1d4f91, roughness: 0.55 })
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.5 })
+  const steel = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.4, metalness: 0.6 })
 
-  for (const side of [-1, 1]) {
-    const thigh = capsule(H * 0.038, H * 0.17)
-    thigh.position.set(side * H * 0.05, H * 0.37, 0)
-    const knee = ball(H * 0.034)
-    knee.position.set(side * H * 0.05, H * 0.265, 0)
-    const shin = capsule(H * 0.03, H * 0.17)
-    shin.position.set(side * H * 0.05, H * 0.15, 0)
-    const foot = capsule(H * 0.022, H * 0.06)
-    foot.rotation.x = Math.PI / 2
-    foot.position.set(side * H * 0.05, H * 0.022, H * 0.025)
-    const shoulder = ball(H * 0.032)
-    shoulder.position.set(side * H * 0.125, H * 0.765, 0)
-    const upper = capsule(H * 0.026, H * 0.12)
-    upper.rotation.z = side * 0.12
-    upper.position.set(side * H * 0.138, H * 0.67, 0)
-    const elbow = ball(H * 0.024)
-    elbow.position.set(side * H * 0.152, H * 0.575, 0)
-    const fore = capsule(H * 0.022, H * 0.11)
-    fore.rotation.z = side * 0.05
-    fore.position.set(side * H * 0.158, H * 0.48, 0)
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(H * 0.025, 16, 12), mat)
-    hand.scale.set(0.7, 1.2, 0.9)
-    hand.position.set(side * H * 0.162, H * 0.395, 0)
-    g.add(thigh, knee, shin, foot, shoulder, upper, elbow, fore, hand)
+  const surface = new THREE.Mesh(new THREE.BoxGeometry(W, top, L), blue)
+  surface.position.y = H - top / 2
+  g.add(surface)
+
+  // The white lines: 2 cm along every edge, 3 mm down the middle.
+  const line = (w: number, l: number, x: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.0015 * u, l), white)
+    m.position.set(x, H + 0.0006 * u, z)
+    g.add(m)
   }
-  g.rotation.y = -0.35
-  return shadowed(g)
+  const edge = 0.02 * u
+  line(edge, L, -W / 2 + edge / 2, 0)
+  line(edge, L, W / 2 - edge / 2, 0)
+  line(W, edge, 0, -L / 2 + edge / 2)
+  line(W, edge, 0, L / 2 - edge / 2)
+  line(0.003 * u, L, 0, 0)
+
+  // Undercarriage: an apron, four legs and a cross brace.
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(W * 0.9, 0.06 * u, L * 0.94), steel)
+  apron.position.y = H - top - 0.03 * u
+  g.add(apron)
+  const legH = H - top - 0.06 * u
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05 * u, legH, 0.05 * u), steel)
+      leg.position.set(sx * (W / 2 - 0.12 * u), legH / 2, sz * (L / 2 - 0.25 * u))
+      g.add(leg)
+    }
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.03 * u, 0.03 * u, L - 0.5 * u), steel)
+    brace.position.set(sx * (W / 2 - 0.12 * u), 0.12 * u, 0)
+    g.add(brace)
+  }
+
+  // The net: 15.25 cm high, sticking out 15.25 cm past each side, on two posts.
+  const netW = W + 2 * 0.1525 * u
+  const netH = 0.1525 * u
+  const net = new THREE.Mesh(
+    new THREE.PlaneGeometry(netW, netH),
+    new THREE.MeshStandardMaterial({ map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.9 }),
+  )
+  net.position.y = H + netH / 2
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(netW, 0.015 * u, 0.004 * u), white)
+  tape.position.y = H + netH - 0.0075 * u
+  g.add(net, tape)
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.02 * u, netH + 0.03 * u, 0.04 * u), steel)
+    post.position.set(sx * (netW / 2), H + (netH - 0.03 * u) / 2 + 0.015 * u, 0)
+    g.add(post)
+  }
+
+  // A paddle and a ball resting on the near half.
+  const paddle = new THREE.Group()
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.078 * u, 0.078 * u, 0.008 * u, 40), new THREE.MeshStandardMaterial({ color: 0xc8202a, roughness: 0.7 }))
+  blade.scale.set(1, 1, 1.07)
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.028 * u, 0.012 * u, 0.1 * u), new THREE.MeshStandardMaterial({ color: 0x9a6a3c, roughness: 0.6 }))
+  handle.position.z = 0.13 * u
+  paddle.add(blade, handle)
+  paddle.position.set(W * 0.22, H + 0.006 * u, L * 0.3)
+  paddle.rotation.y = 0.7
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02 * u, 24, 16), new THREE.MeshStandardMaterial({ color: 0xfff6ea, roughness: 0.35 }))
+  ball.position.set(-W * 0.18, H + 0.02 * u, L * 0.18)
+  g.add(paddle, ball)
+
+  shadowed(g)
+  net.castShadow = false
+  // Seen end on, like from a player's side: its near edge lines up with the Sun's middle,
+  // so the two widths compare directly. A slight turn keeps it reading as a table.
+  g.position.z = -L / 2
+  const holder = new THREE.Group()
+  holder.add(g)
+  holder.rotation.y = -0.12
+  return holder
+}
+
+function netTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 64
+  const x = c.getContext('2d')!
+  x.strokeStyle = 'rgba(20,24,30,0.85)'
+  x.lineWidth = 1.2
+  for (let i = 0; i <= 512; i += 6) {
+    x.beginPath()
+    x.moveTo(i, 0)
+    x.lineTo(i, 64)
+    x.stroke()
+  }
+  for (let j = 0; j <= 64; j += 6) {
+    x.beginPath()
+    x.moveTo(0, j)
+    x.lineTo(512, j)
+    x.stroke()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
 }
 
 /** Build the comparison object. `size` is its real size in scene units. */
@@ -296,7 +359,7 @@ export function buildObject(art: CompareArt, size: number): THREE.Object3D {
       return citrus(size, art)
     case 'sesame':
       return sesame(size)
-    case 'person':
-      return person(size)
+    case 'pingpong':
+      return pingpong(size)
   }
 }

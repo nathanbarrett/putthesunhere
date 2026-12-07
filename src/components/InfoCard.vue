@@ -81,8 +81,9 @@ function close() {
       <h2 class="card__title">{{ body.name }}</h2>
       <CompareArt :body="body" />
       <p class="card__lead">
-        Here it is <strong>{{ formatModelLength(kmToModelMeters(body.diameterKm)) }}</strong> across, about the size of
-        <strong>{{ body.compare.label }}</strong>.
+        Here it is <strong>{{ formatModelLength(kmToModelMeters(body.diameterKm)) }}</strong> across, about
+        <template v-if="body.compare.phrase"><strong>{{ body.compare.phrase }}</strong>.</template>
+        <template v-else>the size of <strong>{{ body.compare.label }}</strong>.</template>
       </p>
       <dl class="card__facts">
         <div>

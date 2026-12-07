@@ -172,7 +172,7 @@ export class CompareScene {
     const center = box.getCenter(new THREE.Vector3())
     const vFov = (this.camera.fov * Math.PI) / 180
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect)
-    const dist = Math.max(size.y / 2 / Math.tan(vFov / 2), size.x / 2 / Math.tan(hFov / 2)) * 1.12 + size.z
+    const dist = Math.max(size.y / 2 / Math.tan(vFov / 2), size.x / 2 / Math.tan(hFov / 2)) * 1.12 + size.z / 2
     const elev = 0.22
     this.camera.position.set(center.x, center.y + Math.sin(elev) * dist, Math.cos(elev) * dist)
     this.controls.target.copy(center)
