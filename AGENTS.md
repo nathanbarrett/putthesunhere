@@ -17,7 +17,7 @@ These were worked through with the maintainer ([@nathanbarrett](https://github.c
 | Orientation | The ecliptic plane lies flat, level with the ground. +x (the March equinox direction) points **east**, ecliptic north is up, so planets orbit **counterclockwise** seen from above. That is the default; visitors can turn the whole system clockwise around the Sun (`state.rotation`, degrees) with the Rotate dial (drag, Shift-drag for 10× finer, ±0.1/1/10° nudges, exact entry) or right-click → "Point Earth/the selected planet here". Every position goes through `planeToLngLat` in `lib/geo.ts`, which applies it. |
 | Map | MapLibre GL + OpenFreeMap's dark style (free, no key), with 3D buildings swapped in for flat footprints. No Google, no Mapbox, no keys anywhere. |
 | The Sun | An animated three.js shader (granulation, dark sunspots, limb darkening, glow) on the orbital plane. It lights the scene instead of casting a shadow: a warm pool of light on the ground, and each planet's day side faces it. A ghost of it shows through buildings. |
-| First visit | The Sun starts on the lawn just east of the Washington Monument. No location prompt on load. |
+| First visit | The Sun starts on the lawn just east of the Washington Monument. No location prompt on load. Visitors with a mouse or trackpad get a short, skippable controls guide (`ControlsGuide`: the three main mouse controls, then more moves, then the keyboard) once; `localStorage` key `putthesunhere:controls-seen` remembers it, and the mouse icon in the header reopens it. |
 | Moving the Sun | Search (Photon), "use my location", typed `lat, lng`, or right-click / long-press the map. |
 | Sharing | The URL is the whole state: `?at=lat,lng` and `&t=<ISO date>` when not live, `&rot=<deg>` when turned, `&show=<ids>` for added objects, `&view=galaxy` in galaxy mode. No database, no server code. |
 | Cards | Each body card has a small 3D stage (`scene/compare/`): the textured body beside its everyday object, modeled in three.js at the same scale, soft shadows, drag to look around. No "walk there" link (removed on request). Sun, 8 planets, Moon, Pluto; the asteroid and Kuiper belts; and "Beyond the map" cards for Proxima Centauri (with the globe lap animation) and the Milky Way. |
@@ -54,7 +54,7 @@ scripts/fetch-ephemerides.mjs  Regenerates public/ephem/ and smallBodies.json fr
   scene/saturnRings.ts  Saturn's ring geometry, shared by the map and the card stage.
   scene/compare/        The card stage: CompareScene (renderer, lights, camera) and objects (marble, pea, citrus, ping-pong table…).
   services/photon.ts    Place search and reverse lookup (photon.komoot.io).
-  components/           Vue UI: SearchBox, TimeBar, RotationControl, InfoCard, CompareArt, ExtrasPanel, ExtraCard, GalaxyCard, GalaxyIntro, CookieSystem.
+  components/           Vue UI: SearchBox, TimeBar, RotationControl, ControlsGuide, InfoCard, CompareArt, ExtrasPanel, ExtraCard, GalaxyCard, GalaxyIntro, CookieSystem.
 public/textures/        Planet textures, Solar System Scope, CC BY 4.0 (credited in the map attribution).
 ```
 

@@ -11,6 +11,7 @@ import RotationControl from './components/RotationControl.vue'
 import ExtrasPanel from './components/ExtrasPanel.vue'
 import GalaxyCard from './components/GalaxyCard.vue'
 import GalaxyIntro from './components/GalaxyIntro.vue'
+import ControlsGuide from './components/ControlsGuide.vue'
 import { LANDMARKS } from './data/galaxy'
 import { formatModelLength } from './lib/format'
 import { lyToGalaxyMeters } from './lib/scale'
@@ -47,6 +48,29 @@ if (fromUrl.time !== null) {
 
 const noWebGL = ref(false)
 
+/**
+ * The map controls guide. Shown once to visitors with a mouse or trackpad (remembered in
+ * localStorage); the mouse button in the header brings it back.
+ */
+const GUIDE_SEEN_KEY = 'putthesunhere:controls-seen'
+const hasMouse = matchMedia('(hover: hover) and (pointer: fine)').matches
+const showGuide = ref(false)
+function guideSeen() {
+  try {
+    return localStorage.getItem(GUIDE_SEEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function guideDone() {
+  showGuide.value = false
+  try {
+    localStorage.setItem(GUIDE_SEEN_KEY, '1')
+  } catch {
+    /* storage is off: it may show again next visit */
+  }
+}
+
 onMounted(() => {
   try {
     solar.value = new SolarMap(mapEl.value!)
@@ -57,6 +81,7 @@ onMounted(() => {
   }
   if (import.meta.env.DEV) (window as unknown as { solar: SolarMap }).solar = solar.value
   solar.value.map.once('movestart', () => (showHint.value = false))
+  if (hasMouse && !guideSeen()) showGuide.value = true
 })
 onBeforeUnmount(() => solar.value?.destroy())
 
@@ -130,8 +155,20 @@ async function share() {
     <div class="brand">
       <div class="brand__row">
         <h1>Put the Sun Here</h1>
+        <button
+          v-if="hasMouse"
+          class="brand__icon"
+          title="Map controls"
+          aria-label="Map controls"
+          @click="showGuide = !showGuide"
+        >
+          <svg viewBox="0 0 24 34" width="13" height="18" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="19" height="29" rx="9.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+            <path d="M12 2.5 V13 M2.5 13 H21.5" stroke="currentColor" stroke-width="2" />
+          </svg>
+        </button>
         <a
-          class="gh-link"
+          class="brand__icon"
           href="https://github.com/nathanbarrett/putthesunhere"
           target="_blank"
           rel="noopener"
@@ -188,6 +225,7 @@ async function share() {
   />
   <GalaxyCard v-if="state.view === 'galaxy'" @fly="(id) => solar?.flyToLandmark(id)" />
   <GalaxyIntro v-if="intro" @done="introDone" />
+  <ControlsGuide v-if="showGuide && !intro && !noWebGL" @done="guideDone" />
 
   <footer v-if="state.view === 'solar'" class="bottom">
     <div class="rail" role="toolbar" aria-label="Bodies">
