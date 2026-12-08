@@ -63,7 +63,7 @@ export class CompareScene {
     this.raf = requestAnimationFrame(this.tick)
   }
 
-  show(body: Body) {
+  show(body: Body, relativeTo?: Body) {
     this.clearStage()
     this.started = performance.now()
     this.spinner = new THREE.Group()
@@ -71,25 +71,34 @@ export class CompareScene {
 
     const { art, sizeM } = body.compare
     const bodyM = kmToModelMeters(body.diameterKm)
-    const k = 1 / Math.max(bodyM, sizeM)
+    // On Earth's card both rows use the same scale and column centers.
+    const reference = relativeTo ?? body
+    const referenceM = kmToModelMeters(reference.diameterKm)
+    const k = 1 / Math.max(referenceM, reference.compare.sizeM)
     const r = (bodyM * k) / 2
     const size = sizeM * k
     const planet = this.buildBody(body, r)
     const obj = buildObject(art, size)
     const objBox = new THREE.Box3().setFromObject(obj, true)
-    const halfWidth = body.id === 'saturn' ? r * RING_OUTER * Math.cos(planet.rotation.z) : r
+    const bodyWidth = body.id === 'saturn' ? 2 * r * RING_OUTER * Math.cos(planet.rotation.z) : referenceM * k
+    const objWidth = relativeTo ? reference.compare.sizeM * k : objBox.max.x - objBox.min.x
     const gap = body.id === 'saturn' ? 0.1 : 0.28
-    const width = 2 * halfWidth + gap + objBox.max.x - objBox.min.x
-    planet.position.x = -width / 2 + halfWidth
-    obj.position.x = width / 2 - objBox.max.x
+    const width = bodyWidth + gap + objWidth
+    planet.position.x = -(gap + objWidth) / 2
+    obj.position.x = (gap + bodyWidth) / 2 - (objBox.max.x + objBox.min.x) / 2
     this.stage.add(planet, obj)
 
-    // Look down further for the cut face of the lentil, the flat seed and the tabletop.
     const sun = body.id === 'sun'
-    const flat = art === 'sesame' || art === 'lentil'
-    const elev = flat ? 0.68 : sun ? 0.37 : 0.29
+    const flat = art === 'sesame' || art === 'rice'
+    let elev = sun ? 0.37 : 0.29
+    if (art === 'sesame') elev = 0.68
+    if (art === 'rice') {
+      // Look down on the grains while keeping the Moon's near side in view.
+      elev = 0.91
+      planet.rotation.x = -elev
+    }
     this.frameWidth = width * (sun ? 1.05 : 1.12)
-    this.frameHeight = sun ? 1.45 : 1.33
+    this.frameHeight = relativeTo ? 1.33 / 2 : sun ? 1.45 : 1.33
 
     // A long lens keeps the diameters comparable. The table runs away from
     // the viewer with its near edge roughly abreast of the Sun.
@@ -98,14 +107,15 @@ export class CompareScene {
     this.controls.minDistance = this.distance * 0.6
     this.controls.maxDistance = this.distance * 1.8
     if (sun) this.controls.target.set(-0.14, 0.39, -0.38)
-    else this.controls.target.set(0, 0.48, 0)
+    else this.controls.target.set(0, art === 'rice' ? 0.3 * size : 0.48, 0)
     this.camera.position.set(0, Math.sin(elev), Math.cos(elev)).multiplyScalar(this.distance).add(this.controls.target)
     this.controls.update()
     this.fit()
 
     // Soft contact shadows anchor the objects without a hard edge across the backdrop.
     const left = footprint(planet.position.x, 2 * r, 2 * r, sun)
-    const right = footprint(obj.position.x, size, size * (sun ? 1.6 : art === 'sesame' ? 0.6 : 1), false, flat)
+    const depth = flat ? objBox.max.z - objBox.min.z : size * (sun ? 1.6 : 1)
+    const right = footprint(obj.position.x, size, depth, false, flat)
     right.position.z = obj.position.z
     if (sun) {
       right.rotation.z = obj.rotation.y

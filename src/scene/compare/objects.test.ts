@@ -6,6 +6,18 @@ import { buildObject } from './objects'
 const objects = [...new Set(BODIES.map(body => body.compare.art))]
 
 describe('3D comparison models', () => {
+  it('measures the Moon comparison across two adjacent grains of rice', () => {
+    const pair = buildObject('rice', 1)
+    expect(pair.children).toHaveLength(2)
+    const grains = pair.children.map(grain => new Box3().setFromObject(grain, true))
+    for (const grain of grains) {
+      const size = grain.getSize(new Vector3())
+      expect(size.x).toBeCloseTo(0.5, 5)
+      expect(size.z).toBeGreaterThan(3 * size.x)
+    }
+    expect(grains[0].max.x).toBeCloseTo(grains[1].min.x, 5)
+  })
+
   it.each(objects)('%s stands on the floor at the requested scale', (art) => {
     const size = 0.86
     const model = buildObject(art, size)

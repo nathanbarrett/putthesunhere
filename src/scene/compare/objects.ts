@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import type { CompareArt } from '../../data/bodies'
 import { marble } from './marble'
-import { citrus, lentil, pea, peppercorn, sesame } from './organic'
+import { citrus, pea, peppercorn, rice, sesame } from './organic'
 import { pingpong } from './pingpong'
 
 /** Each object's measured dimension is `size` scene units. The floor is y = 0. */
 const models = {
-  marble, peppercorn, lentil, pea, sesame, pingpong,
+  marble, peppercorn, rice, pea, sesame, pingpong,
   grapefruit: (size) => citrus(size, 'grapefruit'),
   orange: (size) => citrus(size, 'orange'),
   lime: (size) => citrus(size, 'lime'),

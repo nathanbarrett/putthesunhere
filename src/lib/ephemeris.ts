@@ -30,6 +30,8 @@ export function moonFromEarthKm(date: Date): PlanePoint & { z: number } {
 export type Positions = Record<BodyId, PlanePoint> & {
   /** Real distance from the Sun in km, for each body (the Moon's is via Earth). */
   distanceKm: Record<BodyId, number>
+  /** Center-to-center distance before projecting the orbit onto the map. */
+  moonDistanceKm: number
   /** The Moon relative to Earth, model meters. */
   moonOffset: PlanePoint
 }
@@ -44,6 +46,7 @@ export function positionsAt(date: Date): Positions {
     pos.distanceKm[b.id] = Math.hypot(km.x, km.y, km.z)
   }
   const m = moonFromEarthKm(date)
+  pos.moonDistanceKm = Math.hypot(m.x, m.y, m.z)
   pos.moonOffset = { x: kmToModelMeters(m.x), y: kmToModelMeters(m.y) }
   pos.moon = { x: pos.earth.x + pos.moonOffset.x, y: pos.earth.y + pos.moonOffset.y }
   const e = helioKm(BODIES.find((b) => b.id === 'earth')!, date)

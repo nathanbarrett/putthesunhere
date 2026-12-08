@@ -384,6 +384,43 @@ button {
   text-transform: uppercase;
 }
 
+/* Both pairs share a frame width. The smaller Moon row needs half the height. */
+.compare-stack {
+  --stage-height: 172px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.compare-stack .compare {
+  border: 0;
+  border-radius: 0;
+}
+.compare-stack .compare + .compare {
+  border-top: 1px solid var(--line);
+}
+.compare-stack .compare__canvas {
+  height: var(--stage-height);
+}
+.compare-stack .compare + .compare .compare__canvas {
+  height: calc(var(--stage-height) / 2);
+}
+.compare-stack .compare__labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding-inline: 0;
+  gap: 0;
+}
+.compare-stack .compare__labels span {
+  text-align: center;
+}
+.card__moon-distance {
+  margin-top: 12px;
+}
+.card__moon-distance strong,
+.card__moon-distance li::marker {
+  color: var(--sun-bright);
+}
+
 /* ---- Bottom: body rail, time bar, size toggle -------------------------------------- */
 
 .bottom {

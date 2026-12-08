@@ -32,10 +32,8 @@ const where = computed<LngLat | null>(() => {
 
 const distanceKm = computed(() => (body.value && state.positions ? state.positions.distanceKm[body.value.id] : 0))
 const modelDistance = computed(() => kmToModelMeters(distanceKm.value))
-const moonFromEarth = computed(() => {
-  const p = state.positions
-  return p ? Math.hypot(p.moonOffset.x, p.moonOffset.y) : 0
-})
+const moonDistanceKm = computed(() => state.positions?.moonDistanceKm ?? BODY_BY_ID.moon.meanDistanceKm)
+const moonDistanceHere = computed(() => formatModelLength(kmToModelMeters(moonDistanceKm.value)))
 const speed = computed(() => (body.value ? formatModelSpeed(kmToModelMeters(body.value.orbitalSpeedKmS)) : null))
 
 const near = ref<string | null>(null)
@@ -79,8 +77,17 @@ function close() {
     <template v-if="body">
       <p class="card__kicker">{{ body.kind }}</p>
       <h2 class="card__title">{{ body.name }}</h2>
-      <CompareArt :body="body" />
-      <p class="card__lead">
+      <div :class="{ 'compare-stack': body.id === 'earth' }">
+        <CompareArt :body="body" />
+        <CompareArt v-if="body.id === 'earth'" :body="BODY_BY_ID.moon" :relative-to="body" />
+      </div>
+      <ul v-if="body.id === 'earth'" class="card__list card__moon-distance">
+        <li>
+          The Moon is {{ formatRealKm(moonDistanceKm) }} from Earth.
+          At this scale, the marble and rice are <strong>{{ moonDistanceHere }}</strong> apart.
+        </li>
+      </ul>
+      <p v-else class="card__lead">
         Here it is <strong>{{ formatModelLength(kmToModelMeters(body.diameterKm)) }}</strong> across, about
         <template v-if="body.compare.phrase"><strong>{{ body.compare.phrase }}</strong>.</template>
         <template v-else>the size of <strong>{{ body.compare.label }}</strong>.</template>
@@ -107,7 +114,7 @@ function close() {
           <div v-if="body.id === 'moon'">
             <dt>From Earth</dt>
             <dd>
-              {{ formatRealKm(body.meanDistanceKm) }} → <strong>{{ formatModelLength(moonFromEarth) }}</strong> here
+              {{ formatRealKm(moonDistanceKm) }} → <strong>{{ moonDistanceHere }}</strong> here
             </dd>
           </div>
           <div>

@@ -9,7 +9,7 @@ export type CompareArt =
   | 'pingpong'
   | 'peppercorn'
   | 'marble'
-  | 'lentil'
+  | 'rice'
   | 'pea'
   | 'grapefruit'
   | 'orange'
@@ -164,12 +164,18 @@ export const BODIES: Body[] = [
     periodDays: 27.32,
     rotationHours: 655.7,
     tiltDeg: 6.68,
-    compare: { label: 'a red lentil', art: 'lentil', sizeM: 0.0035 },
+    // Two dry long-grain kernels, each 1.9 mm wide (Arkansas Rice Research Studies 2023, Table 6).
+    compare: {
+      label: 'two grains of rice',
+      art: 'rice',
+      sizeM: 2 * 0.0019,
+      phrase: 'as wide as two grains of rice side by side',
+    },
     texture: '2k_moon.jpg',
     color: '#bdb8b0',
     astro: AstroBody.Moon,
     facts: [
-      'In this model it orbits 38 cm from the Earth marble, and that short hop is as far as people have ever traveled.',
+      'The trip from Earth to the Moon is about as far as people have ever traveled.',
       'It drifts about 3.8 cm farther from Earth every year.',
       'All the other planets would fit side by side in the gap between Earth and the Moon.',
     ],

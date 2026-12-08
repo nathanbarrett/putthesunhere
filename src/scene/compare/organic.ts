@@ -147,26 +147,34 @@ export function pea(size: number) {
   return place(mesh, size)
 }
 
-export function lentil(size: number) {
-  const red = new THREE.Color(0xd64012)
-  const gold = new THREE.Color(0xff9952)
-  const germ = new THREE.Color(0xffd694)
-  const mesh = sculpt((p, color) => {
-    const { x, y, z } = p
-    const grain = noise(p, 15, 2)
-    const patch = noise(p, 4)
-    const eye = Math.hypot((x + 0.71) * 0.77, z - 0.09 + x * 0.11)
-    const notch = spot(eye, 0.18)
-    const rim = spot(y - 0.18, 0.135)
-    // A split red lentil has a flattened cut face and a domed underside.
-    const top = 0.148 + 0.09 * y - 0.09 * notch + 0.012 * grain
-    const radius = 1 + 0.041 * patch + 0.014 * grain - 0.045 * notch
-    p.set(x * radius, y < 0 ? 0.51 * y : Math.min(0.49 * y, top), z * radius * 0.94)
-    color.copy(red).lerp(gold, clamp(0.29 + 0.22 * patch + 0.22 * grain + 0.23 * rim + 0.14 * y, 0, 1))
-    if (y > 0) color.lerp(germ, 0.85 * spot(eye + 0.015 * grain, 0.105))
-  }, 0.65, 1.32)
-  mesh.rotation.y = 0.47
-  return place(mesh, size)
+/** Two milled long-grain kernels lying parallel, measured across their combined width.
+ * The proportions are 6.7 × 1.9 × 1.8 mm (Arkansas Rice Research Studies 2023, Table 6). */
+export function rice(size: number) {
+  const pair = new THREE.Group()
+  const ivory = new THREE.Color(0xfff6da)
+  const straw = new THREE.Color(0xd1ac78)
+  for (const side of [-1, 1]) {
+    const kernel = sculpt((p, color) => {
+      const { x, y } = p
+      const z = p.z * side
+      const fleck = noise(p, 19, 3 * side)
+      // Gently curved flanks, a shallow lengthwise groove and a nick at the germ end.
+      const groove = spot(x + 0.27 + 0.11 * z, 0.115) * (1 - z * z)
+      const germ = spot(z - 0.88, 0.15) * spot(x - 0.14, 0.33)
+      const taper = 1 - 0.12 * z + 0.016 * fleck
+      p.set(
+        x * taper + 0.083 * z * z,
+        y * (1.8 / 1.9) * taper * (1 - 0.065 * groove - 0.25 * germ),
+        p.z * (6.7 / 1.9) * (1.15 - 0.15 * z * z),
+      )
+      const fibers = sin(36 * x + 3 * z + 0.9 * fleck)
+      color.copy(ivory).lerp(straw, clamp(0.15 + 0.08 * fibers + 0.18 * groove + 0.48 * germ + 0.1 * fleck, 0, 1))
+    }, 0.5, 0.35, false, 80)
+    const grain = place(kernel, size / 2)
+    grain.position.set(side * size / 4, 0, side * size * 0.032)
+    pair.add(grain)
+  }
+  return pair
 }
 
 export function sesame(size: number) {

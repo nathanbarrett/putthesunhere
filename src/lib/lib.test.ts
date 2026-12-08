@@ -135,6 +135,15 @@ describe('ephemeris', () => {
     expect(d).toBeLessThan(0.41)
   })
 
+  it('uses the full Earth–Moon distance at the selected time for both cards', () => {
+    const farther = positionsAt(new Date('2026-12-07T00:00:00Z'))
+    const closer = positionsAt(new Date('2026-12-24T00:00:00Z'))
+    expect(farther.moonDistanceKm).toBeCloseTo(400_574, 0)
+    expect(closer.moonDistanceKm).toBeCloseTo(356_770, 0)
+    expect(formatModelLength(kmToModelMeters(farther.moonDistanceKm))).toBe('40.1 cm')
+    expect(formatModelLength(kmToModelMeters(closer.moonDistanceKm))).toBe('35.7 cm')
+  })
+
   it('closes every orbit ring', () => {
     const date = new Date('2026-12-07T00:00:00Z')
     for (const b of BODIES.filter((b) => b.astro && b.id !== 'moon')) {
