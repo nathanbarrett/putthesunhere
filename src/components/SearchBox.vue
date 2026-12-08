@@ -4,6 +4,10 @@ import { parseLatLng } from '../lib/geo'
 import { searchPlaces, type Place } from '../services/photon'
 import { moveSun, state } from '../state'
 
+/** `invite` pulses the box, for the first-visit "put the Sun somewhere you know" invitation. */
+const props = defineProps<{ invite?: boolean }>()
+const input = ref<HTMLInputElement>()
+
 const query = ref('')
 const results = ref<Place[]>([])
 const active = ref(0)
@@ -82,6 +86,8 @@ function useMyLocation() {
   )
 }
 
+defineExpose({ useMyLocation, focus: () => input.value?.focus() })
+
 onBeforeUnmount(() => {
   window.clearTimeout(timer)
   controller?.abort()
@@ -89,9 +95,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="search" @focusout="open = false" @focusin="open = results.length > 0">
+  <div class="search" :class="{ 'search--invite': props.invite }" @focusout="open = false" @focusin="open = results.length > 0">
     <div class="search__row">
       <input
+        ref="input"
         v-model="query"
         class="search__input"
         type="search"

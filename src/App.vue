@@ -30,6 +30,8 @@ if (fromUrl.sun) {
 if (fromUrl.rotation) setRotation(fromUrl.rotation)
 if (fromUrl.shown.length) setShown(fromUrl.shown, true)
 if (fromUrl.galaxy) state.view = 'galaxy'
+// Open on the Sun's card. A galaxy link opens on the Milky Way's instead (enterGalaxy).
+else state.selected = 'sun'
 
 /**
  * The walk-through explaining galaxy mode's smaller scale. Shown before entering it, and over
@@ -48,6 +50,40 @@ if (fromUrl.time !== null) {
 
 const noWebGL = ref(false)
 
+/** Read or set a "seen it" flag in localStorage; with storage off, treat it as unseen. */
+function seen(key: string) {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+function markSeen(key: string) {
+  try {
+    localStorage.setItem(key, '1')
+  } catch {
+    /* storage is off: it may show again next visit */
+  }
+}
+
+/**
+ * First visit: invite the visitor to put the Sun somewhere they know, which is what makes the
+ * distances mean something. Not shown for shared links, which already say where the Sun is.
+ * Moving the Sun any way at all, or "Not now", ends it for good.
+ */
+const PLACE_SEEN_KEY = 'putthesunhere:place-seen'
+const search = ref<InstanceType<typeof SearchBox>>()
+const placeInvite = ref(!fromUrl.sun && !fromUrl.galaxy && !seen(PLACE_SEEN_KEY))
+function placeDone() {
+  placeInvite.value = false
+  showHint.value = false
+  markSeen(PLACE_SEEN_KEY)
+}
+watch(
+  () => state.sunMoves,
+  () => placeInvite.value && placeDone(),
+)
+
 /**
  * The map controls guide. Shown once to visitors with a mouse or trackpad (remembered in
  * localStorage); the mouse button in the header brings it back.
@@ -55,20 +91,9 @@ const noWebGL = ref(false)
 const GUIDE_SEEN_KEY = 'putthesunhere:controls-seen'
 const hasMouse = matchMedia('(hover: hover) and (pointer: fine)').matches
 const showGuide = ref(false)
-function guideSeen() {
-  try {
-    return localStorage.getItem(GUIDE_SEEN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 function guideDone() {
   showGuide.value = false
-  try {
-    localStorage.setItem(GUIDE_SEEN_KEY, '1')
-  } catch {
-    /* storage is off: it may show again next visit */
-  }
+  markSeen(GUIDE_SEEN_KEY)
 }
 
 onMounted(() => {
@@ -81,7 +106,7 @@ onMounted(() => {
   }
   if (import.meta.env.DEV) (window as unknown as { solar: SolarMap }).solar = solar.value
   solar.value.map.once('movestart', () => (showHint.value = false))
-  if (hasMouse && !guideSeen()) showGuide.value = true
+  if (hasMouse && !seen(GUIDE_SEEN_KEY)) showGuide.value = true
 })
 onBeforeUnmount(() => solar.value?.destroy())
 
@@ -186,8 +211,20 @@ async function share() {
       <p v-if="state.view === 'galaxy'">The Milky Way at 1 : 100,000,000,000,000 · a light-year is {{ lightYearHere }} here</p>
       <p v-else>The solar system at 1 : 1,000,000,000 · 1 m here is a million km in space</p>
     </div>
-    <SearchBox />
-    <p v-if="showHint" class="hint">Put the Sun anywhere: search above, or right-click / long-press the map.</p>
+    <SearchBox ref="search" :invite="placeInvite" />
+    <div v-if="placeInvite" class="invite" role="note">
+      <p>
+        <strong>Start somewhere you know.</strong> Put the Sun on your home, your school or a park you know well. The planets
+        will land on streets you recognize, and their distances will start to feel real.
+      </p>
+      <div class="invite__actions">
+        <button class="btn btn--primary" @click="search?.useMyLocation()">Use my location</button>
+        <button class="btn" @click="search?.focus()">Search a place</button>
+        <button class="invite__skip" @click="placeDone">Not now</button>
+      </div>
+      <p class="invite__or">You can also right-click or long-press anywhere on the map.</p>
+    </div>
+    <p v-else-if="showHint" class="hint">Put the Sun anywhere: search above, or right-click / long-press the map.</p>
   </header>
 
   <nav v-if="state.view === 'solar'" class="views">
@@ -225,7 +262,11 @@ async function share() {
   />
   <GalaxyCard v-if="state.view === 'galaxy'" @fly="(id) => solar?.flyToLandmark(id)" />
   <GalaxyIntro v-if="intro" @done="introDone" />
-  <ControlsGuide v-if="showGuide && !intro && !noWebGL" @done="guideDone" />
+  <ControlsGuide
+    v-if="showGuide && !intro && !placeInvite && !noWebGL"
+    :class="{ 'guide--beside-card': state.selected && state.view !== 'lap' }"
+    @done="guideDone"
+  />
 
   <footer v-if="state.view === 'solar'" class="bottom">
     <div class="rail" role="toolbar" aria-label="Bodies">
