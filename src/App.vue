@@ -10,6 +10,7 @@ import TimeBar from './components/TimeBar.vue'
 import RotationControl from './components/RotationControl.vue'
 import ExtrasPanel from './components/ExtrasPanel.vue'
 import GalaxyCard from './components/GalaxyCard.vue'
+import GalaxyIntro from './components/GalaxyIntro.vue'
 import { LANDMARKS } from './data/galaxy'
 import { formatModelLength } from './lib/format'
 import { lyToGalaxyMeters } from './lib/scale'
@@ -28,6 +29,16 @@ if (fromUrl.sun) {
 if (fromUrl.rotation) setRotation(fromUrl.rotation)
 if (fromUrl.shown.length) setShown(fromUrl.shown, true)
 if (fromUrl.galaxy) state.view = 'galaxy'
+
+/**
+ * The walk-through explaining galaxy mode's smaller scale. Shown before entering it, and over
+ * it when a shared link opens straight into galaxy mode.
+ */
+const intro = ref<'enter' | 'explain' | null>(fromUrl.galaxy ? 'explain' : null)
+function introDone() {
+  if (intro.value === 'enter') solar.value?.enterGalaxy()
+  intro.value = null
+}
 if (fromUrl.time !== null) {
   state.simTime = fromUrl.time
   state.live = false
@@ -130,12 +141,13 @@ async function share() {
     <button class="btn" @click="solar?.flyOverview()">See it all</button>
     <ExtrasPanel @fly="(id) => solar?.flyToExtra(id)" />
     <button class="btn" @click="state.selected = 'proxima'">Beyond the map</button>
-    <button class="btn" @click="solar?.enterGalaxy()">✦ Milky Way</button>
+    <button class="btn" @click="intro = 'enter'">✦ Milky Way</button>
     <button class="btn" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
   </nav>
   <nav v-else-if="state.view === 'galaxy'" class="views">
     <button class="btn" @click="solar?.exitGalaxy()">☀ Back to the solar system</button>
     <button class="btn" @click="(state.selected = 'milky-way'), solar?.flyGalaxyOverview()">See the whole galaxy</button>
+    <button class="btn" @click="intro = 'explain'">Why so small?</button>
     <button class="btn" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
   </nav>
 
@@ -155,9 +167,10 @@ async function share() {
     @fly="(id) => solar?.flyToBody(id)"
     @fly-extra="(id) => solar?.flyToExtra(id)"
     @lap="startLap"
-    @galaxy="solar?.enterGalaxy()"
+    @galaxy="intro = 'enter'"
   />
   <GalaxyCard v-if="state.view === 'galaxy'" @fly="(id) => solar?.flyToLandmark(id)" />
+  <GalaxyIntro v-if="intro" @done="introDone" />
 
   <footer v-if="state.view === 'solar'" class="bottom">
     <div class="rail" role="toolbar" aria-label="Bodies">

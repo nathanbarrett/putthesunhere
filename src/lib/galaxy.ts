@@ -11,7 +11,8 @@
 import { ARMS, BAR, LANDMARKS, LOCAL_ARM, SUN_KPC, CENTER_ECLIPTIC_LON_DEG, type Landmark } from '../data/galaxy'
 import { MILKY_WAY } from '../data/bodies'
 import { GLOBE_RADIUS_M, destination, normalizeDeg, sphereBearing, type LngLat } from './geo'
-import { lyToGalaxyMeters } from './scale'
+import { kmToGalaxyMeters, lyToGalaxyMeters } from './scale'
+import { BODY_BY_ID } from '../data/bodies'
 
 const D = Math.PI / 180
 
@@ -30,6 +31,16 @@ export function fromSun(l: number, distanceLy: number): GalaxyPoint {
 export function armPoint(arm: { atSun: number; pitchDeg: number }, kpc: number): GalaxyPoint {
   const phi = Math.log(kpc / arm.atSun) / Math.tan(arm.pitchDeg * D)
   return { x: kpc * LY_PER_KPC * Math.cos(phi), y: kpc * LY_PER_KPC * Math.sin(phi) }
+}
+
+/** The solar system out to Neptune in galaxy mode: a cookie this many meters across. */
+export const COOKIE_M = kmToGalaxyMeters(2 * BODY_BY_ID.neptune.meanDistanceKm)
+
+/** How many solar-system cookies, edge to edge, would reach something `ly` away, rounded for reading. */
+export function cookiesAway(ly: number): string {
+  const n = lyToGalaxyMeters(ly) / COOKIE_M
+  const step = n < 1000 ? 10 : n < 10_000 ? 50 : Math.pow(10, Math.floor(Math.log10(n)) - 1)
+  return (Math.round(n / step) * step).toLocaleString('en-US')
 }
 
 // ---- Placing it on the Earth ----------------------------------------------------------------

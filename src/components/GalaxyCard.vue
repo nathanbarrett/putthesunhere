@@ -5,10 +5,12 @@ import { computed } from 'vue'
 import { BODY_BY_ID, MILKY_WAY } from '../data/bodies'
 import { LANDMARK_BY_ID } from '../data/galaxy'
 import { REGION_BY_ID } from '../data/extras'
-import { formatModelLength, formatRealKm } from '../lib/format'
+import { formatDuration, formatModelLength, formatRealKm } from '../lib/format'
 import { GLOBE_RADIUS_M } from '../lib/geo'
-import { EARTH_CIRCUMFERENCE_KM, LIGHT_YEAR_KM, kmToGalaxyMeters, kmToModelMeters, lyToGalaxyMeters } from '../lib/scale'
+import { EARTH_CIRCUMFERENCE_KM, LIGHT_YEAR_KM, kmToGalaxyMeters, kmToModelMeters, lightSeconds, lyToGalaxyMeters } from '../lib/scale'
 import { state } from '../state'
+import CookieSystem from './CookieSystem.vue'
+import { cookiesAway } from '../lib/galaxy'
 
 const emit = defineEmits<{ fly: [id: string] }>()
 
@@ -27,6 +29,7 @@ const solarSystem = formatModelLength(kmToGalaxyMeters(2 * BODY_BY_ID.neptune.me
 const oortAcross = formatModelLength(kmToGalaxyMeters(2 * Math.max(...REGION_BY_ID['oort-cloud'].rings.map((r) => r.radiusKm))))
 const sunPerYear = formatModelLength(kmToGalaxyMeters(SUN_ORBIT_KM_S * YEAR_S))
 const proxima = here(LANDMARK_BY_ID.proxima.distanceLy)
+const lightToEdge = formatDuration(lightSeconds(BODY_BY_ID.neptune.meanDistanceKm))
 /** How much the rim is squeezed by bending the disk over the ball, in percent. */
 const rimSqueeze = (() => {
   const θ = lyToGalaxyMeters(MILKY_WAY.diameterLy / 2) / GLOBE_RADIUS_M
@@ -61,6 +64,13 @@ const laps = (n: number) =>
     <template v-if="sel === 'milky-way'">
       <p class="card__kicker">Galaxy mode · 1 : 100 trillion</p>
       <h2 class="card__title">{{ MILKY_WAY.name }}</h2>
+      <figure class="card__cookie">
+        <CookieSystem :size="150" light />
+        <figcaption>
+          Your whole solar system, out to Neptune, is a <strong>{{ solarSystem }}</strong> cookie at the Sun's spot. Sunlight
+          takes {{ lightToEdge }} to cross it.
+        </figcaption>
+      </figure>
       <p class="card__lead">
         At this scale a light-year is <strong>{{ lightYear }}</strong> and the galaxy is <strong>{{ across }}</strong> across.
         That's too big to lie flat, so it's drawn bent over the curve of the Earth.
@@ -71,8 +81,8 @@ const laps = (n: number) =>
           <dd>the black hole Sagittarius A*, <strong>{{ toCenter }}</strong> from your Sun</dd>
         </div>
         <div>
-          <dt>The solar system</dt>
-          <dd>out to Neptune, <strong>{{ solarSystem }}</strong> across, all on your Sun's spot. The Oort cloud around it is about {{ oortAcross }} across.</dd>
+          <dt>The Oort cloud</dt>
+          <dd>the icy shell around the cookie, about {{ oortAcross }} across</dd>
         </div>
         <div>
           <dt>Nearest star</dt>
@@ -106,6 +116,10 @@ const laps = (n: number) =>
     <template v-else-if="sel === 'sun'">
       <p class="card__kicker">You are here</p>
       <h2 class="card__title">Your Sun</h2>
+      <figure class="card__cookie">
+        <CookieSystem :size="150" light />
+        <figcaption>The planets' orbits to scale, on a {{ solarSystem }} cookie.</figcaption>
+      </figure>
       <p class="card__lead">
         At this scale the whole solar system, out to Neptune, is a <strong>{{ solarSystem }}</strong> circle on this spot. Even
         the Oort cloud around it is only about <strong>{{ oortAcross }}</strong> across.
@@ -133,6 +147,12 @@ const laps = (n: number) =>
     <template v-else-if="lm && distance">
       <p class="card__kicker">{{ lm.kind }}</p>
       <h2 class="card__title">{{ lm.name }}</h2>
+      <figure v-if="!lm.offEarth" class="card__cookie card__cookie--row">
+        <CookieSystem :size="54" />
+        <figcaption>
+          With the solar system a {{ solarSystem }} cookie, it's about <strong>{{ cookiesAway(lm.distanceLy) }} cookies</strong> away.
+        </figcaption>
+      </figure>
       <p v-if="lm.offEarth" class="card__lead">
         Too far to put on Earth. At this scale it would be <strong>{{ formatRealKm(distance.galaxyKm) }}</strong> away:
         {{ distance.moonPct }}% of the way to the real Moon.

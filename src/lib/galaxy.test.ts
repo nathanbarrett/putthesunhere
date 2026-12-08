@@ -85,3 +85,10 @@ describe('the arm model', () => {
     expect(disk).toBeLessThan(55_000)
   })
 })
+
+describe('the cookie', () => {
+  it('counts about 4,450 cookies to Proxima Centauri', async () => {
+    const { cookiesAway } = await import('./galaxy')
+    expect(cookiesAway(PROXIMA.distanceLy)).toBe('4,450')
+  })
+})
