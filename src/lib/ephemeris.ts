@@ -1,5 +1,8 @@
 // Where each body really is, from astronomy-engine, as meters on the model's flat plane.
 // See geo.ts for how the plane is laid on the ground (+x east, +y north).
+//
+// Bodies above or below the ecliptic are folded down onto it in their own direction, keeping
+// their true distance from the Sun (foldToPlane), so every distance on the map is real.
 
 import { GeoMoon, HelioVector, RotateVector, Rotation_EQJ_ECL, type Vector } from 'astronomy-engine'
 import { BODIES, type Body, type BodyId } from '../data/bodies'
@@ -12,6 +15,17 @@ const EQJ_TO_ECL = Rotation_EQJ_ECL()
 
 function toEcliptic(v: Vector) {
   return RotateVector(EQJ_TO_ECL, v)
+}
+
+/**
+ * A point in space (any unit) laid flat onto the ecliptic plane: same direction around the Sun,
+ * same distance from it. Voyager 1, 35° above the plane, lands at its real 170-odd AU.
+ */
+export function foldToPlane(x: number, y: number, z: number): PlanePoint {
+  const flat = Math.hypot(x, y)
+  const full = Math.hypot(x, y, z)
+  if (flat < full * 1e-9) return { x: full, y: 0 }
+  return { x: (x * full) / flat, y: (y * full) / flat }
 }
 
 /** Heliocentric position on the ecliptic plane, in real km. */
@@ -42,12 +56,14 @@ export function positionsAt(date: Date): Positions {
   for (const b of BODIES) {
     if (b.id === 'moon') continue
     const km = helioKm(b, date)
-    pos[b.id] = { x: kmToModelMeters(km.x), y: kmToModelMeters(km.y) }
+    const f = foldToPlane(km.x, km.y, km.z)
+    pos[b.id] = { x: kmToModelMeters(f.x), y: kmToModelMeters(f.y) }
     pos.distanceKm[b.id] = Math.hypot(km.x, km.y, km.z)
   }
   const m = moonFromEarthKm(date)
   pos.moonDistanceKm = Math.hypot(m.x, m.y, m.z)
-  pos.moonOffset = { x: kmToModelMeters(m.x), y: kmToModelMeters(m.y) }
+  const mf = foldToPlane(m.x, m.y, m.z)
+  pos.moonOffset = { x: kmToModelMeters(mf.x), y: kmToModelMeters(mf.y) }
   pos.moon = { x: pos.earth.x + pos.moonOffset.x, y: pos.earth.y + pos.moonOffset.y }
   const e = helioKm(BODIES.find((b) => b.id === 'earth')!, date)
   pos.distanceKm.moon = Math.hypot(e.x + m.x, e.y + m.y, e.z + m.z)
@@ -66,7 +82,8 @@ export function orbitPath(body: Body, date: Date, samples = 256): PlanePoint[] {
   for (let i = 0; i <= samples; i++) {
     const t = new Date(date.getTime() + (periodMs * i) / samples)
     const km = helioKm(body, t)
-    out.push({ x: kmToModelMeters(km.x), y: kmToModelMeters(km.y) })
+    const f = foldToPlane(km.x, km.y, km.z)
+    out.push({ x: kmToModelMeters(f.x), y: kmToModelMeters(f.y) })
   }
   return out
 }

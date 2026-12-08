@@ -14,12 +14,15 @@ import {
 import { placeNear } from '../services/photon'
 import { state } from '../state'
 import CompareArt from './CompareArt.vue'
+import ExtraCard from './ExtraCard.vue'
+import { EXTRA_BY_ID, REGION_BY_ID } from '../data/extras'
 
-const emit = defineEmits<{ fly: [id: BodyId]; lap: [] }>()
+const emit = defineEmits<{ fly: [id: BodyId]; flyExtra: [id: string]; lap: [] }>()
 
 const sel = computed(() => state.selected)
 const body = computed(() => (sel.value && sel.value in BODY_BY_ID ? BODY_BY_ID[sel.value as BodyId] : null))
 const belt = computed(() => BELTS.find((b) => b.id === sel.value) ?? null)
+const isExtra = computed(() => !!sel.value && (sel.value in EXTRA_BY_ID || sel.value in REGION_BY_ID))
 
 /** Where the selected body sits on the map right now (its true position, not the enlarged one). */
 const where = computed<LngLat | null>(() => {
@@ -209,5 +212,8 @@ function close() {
         <button class="btn" @click="state.selected = 'proxima'">The nearest star</button>
       </div>
     </template>
+
+    <!-- An added object or region -->
+    <ExtraCard v-else-if="isExtra" @fly="(id) => emit('flyExtra', id)" />
   </aside>
 </template>

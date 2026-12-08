@@ -15,6 +15,8 @@ import type { Positions } from '../lib/ephemeris'
 import { createGlowMaterial, createGroundLightMaterial, createSunMaterial } from './materials'
 import { createRingGeometry } from './saturnRings'
 import { GuideLine, beltFill, type LineStyle } from './guides'
+import type { PlanePoint } from '../lib/geo'
+import { AU_KM } from '../lib/scale'
 
 /**
  * Height of the orbital plane above the ground, in meters: just above most one-story buildings
@@ -32,9 +34,24 @@ export type Guides = {
   belts: { inner: LngLat[]; outer: LngLat[]; innerM: number; outerM: number }[]
 }
 
+/** An optional object to draw this frame: a spacecraft, a dwarf planet, a comet. */
+export type ExtraDraw = {
+  id: string
+  /** Model meters from the Sun, before rotation. */
+  plane: PlanePoint
+  color: string
+  shape: 'craft' | 'rock' | 'comet'
+  /** True radius on the map, in meters (spacecraft are nanometers: effectively 0). */
+  radiusM: number
+}
+
+/** A line for an optional object or region: a trail, an orbit, a ring. */
+export type ExtraLine = { key: string; path: LngLat[]; style: LineStyle }
+
 export type SceneInputs = {
   sun: LngLat
   positions: Positions
+  extras: ExtraDraw[]
   simTimeMs: number
   trueSize: boolean
   hidden: boolean
@@ -46,6 +63,11 @@ export type SceneInputs = {
 const SUN_ICON_PX = 16
 const PLANET_ICON_PX = 7
 const MOON_ICON_PX = 3.5
+const EXTRA_ICON_PX = 4.5
+/** Model meters per AU. */
+const AU_M = kmToModelMeters(AU_KM)
+
+type ExtraNode = { group: THREE.Group; body: THREE.Mesh; tail?: THREE.Mesh }
 
 type PlanetNode = {
   body: Body
@@ -60,11 +82,11 @@ export class SpaceLayer implements CustomLayerInterface {
   readonly renderingMode = '3d' as const
 
   /** Where each body is drawn this frame (ground point under its center), for the labels. */
-  readonly drawn: Partial<Record<BodyId, LngLat>> = {}
+  readonly drawn: Partial<Record<string, LngLat>> = {}
   /** The screen point (CSS px) just under each body as drawn, for the labels. */
-  readonly drawnPx: Partial<Record<BodyId, { x: number; y: number }>> = {}
+  readonly drawnPx: Partial<Record<string, { x: number; y: number }>> = {}
   /** Height of each body's center above the ground, in meters. */
-  readonly drawnHeight: Partial<Record<BodyId, number>> = {}
+  readonly drawnHeight: Partial<Record<string, number>> = {}
 
   private map!: MlMap
   private renderer!: THREE.WebGLRenderer
@@ -88,6 +110,8 @@ export class SpaceLayer implements CustomLayerInterface {
   private beltEdges: GuideLine[] = []
   private beltFills: THREE.Mesh[] = []
   private selected: string | null = null
+  private extraLines = new Map<string, GuideLine>()
+  private extraNodes = new Map<string, ExtraNode>()
 
   constructor(private inputs: () => SceneInputs) {}
 
@@ -163,6 +187,86 @@ export class SpaceLayer implements CustomLayerInterface {
         this.guides.add(this.beltFills[i])
       }
     })
+  }
+
+  /** Replace the lines for optional objects and regions (trails, orbits, rings), by key. */
+  setExtraLines(lines: ExtraLine[]) {
+    if (!this.guideSun) return
+    const base = MercatorCoordinate.fromLngLat(this.guideSun, 0)
+    const s = base.meterInMercatorCoordinateUnits()
+    const toSun = (p: LngLat) => {
+      const m = MercatorCoordinate.fromLngLat(p, 0)
+      return new THREE.Vector3((m.x - base.x) / s, PLANE_HEIGHT_M, (m.y - base.y) / s)
+    }
+    const keep = new Set<string>()
+    for (const l of lines) {
+      keep.add(l.key)
+      const pts = l.path.map(toSun)
+      const line = this.extraLines.get(l.key)
+      if (line) {
+        line.setPoints(pts)
+        line.setStyle(l.style)
+      } else {
+        const g = new GuideLine(pts, l.style)
+        this.extraLines.set(l.key, g)
+        this.guides.add(g)
+      }
+    }
+    for (const [key, line] of this.extraLines) {
+      if (keep.has(key)) continue
+      this.guides.remove(line)
+      line.dispose()
+      this.extraLines.delete(key)
+    }
+  }
+
+  private extraNode(e: ExtraDraw): ExtraNode {
+    let node = this.extraNodes.get(e.id)
+    if (node) return node
+    const color = new THREE.Color(e.color)
+    const geo = e.shape === 'craft' ? new THREE.OctahedronGeometry(1) : new THREE.SphereGeometry(1, 32, 16)
+    // Spacecraft and comets glow a little, so they read even on their night side.
+    const material = new THREE.MeshLambertMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: e.shape === 'rock' ? 0.04 : e.shape === 'comet' ? 0.6 : 0.3,
+    })
+    const body = new THREE.Mesh(geo, material)
+    body.frustumCulled = false
+    const group = new THREE.Group()
+    group.add(body)
+    node = { group, body }
+    if (e.shape === 'comet') {
+      // A soft cone with its point at the comet, opening away from the Sun.
+      const cone = new THREE.ConeGeometry(1, 1, 24, 8, true)
+      cone.translate(0, -0.5, 0)
+      // Bright at the head, fading to nothing at the far end (additive, so dark is clear).
+      const pos = cone.getAttribute('position')
+      const colors = new Float32Array(pos.count * 3)
+      const head = new THREE.Color(0xbfe6ff)
+      for (let i = 0; i < pos.count; i++) {
+        const fade = Math.pow(1 + pos.getY(i), 2)
+        colors.set([head.r * fade, head.g * fade, head.b * fade], i * 3)
+      }
+      cone.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+      const tail = new THREE.Mesh(
+        cone,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.55,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      )
+      tail.frustumCulled = false
+      this.scene.add(tail)
+      node.tail = tail
+    }
+    this.scene.add(group)
+    this.extraNodes.set(e.id, node)
+    return node
   }
 
   /** Highlight the selected body's orbit. */
@@ -253,6 +357,7 @@ export class SpaceLayer implements CustomLayerInterface {
       const dpr = canvas.width / Math.max(1, canvas.clientWidth)
       for (const l of this.orbitLines.values()) l.update(canvas.width, canvas.height, dpr, mpp)
       for (const l of this.beltEdges) l.update(canvas.width, canvas.height, dpr, mpp)
+      for (const l of this.extraLines.values()) l.update(canvas.width, canvas.height, dpr, mpp)
     }
 
     // Screen point (CSS px) of a local position, for the labels.
@@ -318,13 +423,46 @@ export class SpaceLayer implements CustomLayerInterface {
       node.spin.rotation.y = ((t / (node.body.rotationHours * 3600)) % 1) * Math.PI * 2
     }
 
+    // Optional objects: enlarged like the planets, centered on the plane.
+    for (const node of this.extraNodes.values()) {
+      node.group.visible = false
+      if (node.tail) node.tail.visible = false
+    }
+    const sunLocal = toLocal(input.sun, PLANE_HEIGHT_M)
+    for (const e of input.extras) {
+      const node = this.extraNode(e)
+      const dist = Math.hypot(e.plane.x, e.plane.y)
+      let r = e.radiusM
+      if (!input.trueSize) r = Math.max(r, Math.min(EXTRA_ICON_PX * mpp, 0.2 * Math.max(dist, 1)))
+      const at = planeToLngLat(input.sun, e.plane, input.rotationDeg)
+      this.drawn[e.id] = at
+      const y = Math.max(PLANE_HEIGHT_M, r)
+      this.drawnHeight[e.id] = y
+      const center = toLocal(at, y)
+      this.drawnPx[e.id] = screenOf(toLocal(at, y - r))
+      node.group.visible = r > 0
+      node.group.position.copy(center)
+      node.group.scale.setScalar(Math.max(r, 1e-9))
+      node.group.rotation.y = t * 0.6
+      // Comets grow a tail inside about 5 AU, longer the closer they are to the Sun.
+      const au = dist / AU_M
+      if (node.tail && au < 5 && r > 0) {
+        const away = center.clone().sub(sunLocal).setY(0).normalize()
+        const length = Math.min(dist * 0.6, r * 10 * Math.min(6, 1.5 / Math.max(au, 0.1)))
+        node.tail.visible = true
+        node.tail.position.copy(center)
+        node.tail.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), away)
+        node.tail.scale.set(r * 2.2, length, r * 2.2)
+      }
+    }
+
     this.renderer.resetState()
     this.renderer.render(this.scene, this.camera)
     this.map.triggerRepaint()
   }
 
   onRemove() {
-    for (const l of [...this.orbitLines.values(), ...this.beltEdges]) l.dispose()
+    for (const l of [...this.orbitLines.values(), ...this.beltEdges, ...this.extraLines.values()]) l.dispose()
     this.renderer.dispose()
   }
 }

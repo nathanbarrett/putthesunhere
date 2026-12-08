@@ -3,11 +3,12 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { BODIES, type BodyId } from './data/bodies'
 import { buildQuery, readUrl } from './lib/url'
 import { SolarMap } from './map/SolarMap'
-import { setRotation, state } from './state'
+import { setRotation, setShown, state } from './state'
 import InfoCard from './components/InfoCard.vue'
 import SearchBox from './components/SearchBox.vue'
 import TimeBar from './components/TimeBar.vue'
 import RotationControl from './components/RotationControl.vue'
+import ExtrasPanel from './components/ExtrasPanel.vue'
 
 const mapEl = ref<HTMLElement>()
 const solar = shallowRef<SolarMap>()
@@ -21,6 +22,7 @@ if (fromUrl.sun) {
   showHint.value = false
 }
 if (fromUrl.rotation) setRotation(fromUrl.rotation)
+if (fromUrl.shown.length) setShown(fromUrl.shown, true)
 if (fromUrl.time !== null) {
   state.simTime = fromUrl.time
   state.live = false
@@ -45,11 +47,11 @@ onBeforeUnmount(() => solar.value?.destroy())
 // Keep the address bar's share link current, at most once a second.
 let urlTimer: number | undefined
 watch(
-  () => [state.sun.lat, state.sun.lng, state.rotation, state.live, state.live ? 0 : Math.round(state.simTime / 60_000)],
+  () => [state.sun.lat, state.sun.lng, state.rotation, state.shown.join(), state.live, state.live ? 0 : Math.round(state.simTime / 60_000)],
   () => {
     window.clearTimeout(urlTimer)
     urlTimer = window.setTimeout(() => {
-      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime, state.rotation))
+      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime, state.rotation, state.shown))
     }, 1000)
   },
 )
@@ -66,7 +68,7 @@ function startLap() {
 
 const copied = ref(false)
 async function share() {
-  const url = location.origin + buildQuery(state.sun, state.live ? null : state.simTime, state.rotation)
+  const url = location.origin + buildQuery(state.sun, state.live ? null : state.simTime, state.rotation, state.shown)
   try {
     if (navigator.share) await navigator.share({ title: 'Put the Sun Here', url })
     else {
@@ -99,6 +101,7 @@ async function share() {
   <nav v-if="state.view === 'solar'" class="views">
     <button class="btn" @click="solar?.flyHome()">☀ Back to the Sun</button>
     <button class="btn" @click="solar?.flyOverview()">See it all</button>
+    <ExtrasPanel @fly="(id) => solar?.flyToExtra(id)" />
     <button class="btn" @click="state.selected = 'proxima'">Beyond the map</button>
     <button class="btn" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
   </nav>
@@ -114,7 +117,12 @@ async function share() {
     <button class="btn btn--primary" @click="solar?.endLap()">Back to the solar system</button>
   </div>
 
-  <InfoCard v-if="state.view === 'solar'" @fly="(id) => solar?.flyToBody(id)" @lap="startLap" />
+  <InfoCard
+    v-if="state.view === 'solar'"
+    @fly="(id) => solar?.flyToBody(id)"
+    @fly-extra="(id) => solar?.flyToExtra(id)"
+    @lap="startLap"
+  />
 
   <footer v-if="state.view === 'solar'" class="bottom">
     <div class="rail" role="toolbar" aria-label="Bodies">

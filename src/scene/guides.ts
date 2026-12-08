@@ -97,36 +97,35 @@ export class GuideLine extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
     this.setPoints(points)
   }
 
+  private capacity = 0
+
   setPoints(points: THREE.Vector3[]) {
     const n = Math.max(0, points.length - 1)
-    const start = new Float32Array(n * 3)
-    const end = new Float32Array(n * 3)
-    const d0 = new Float32Array(n)
-    const d1 = new Float32Array(n)
+    const g = this.geometry
+    // Trails grow as time runs, and rotating redraws every ring many times a second: write into
+    // the existing buffers when they're big enough, and only reallocate (freeing the old GPU
+    // buffers) when they aren't.
+    if (n > this.capacity) {
+      if (this.capacity > 0) g.dispose()
+      this.capacity = Math.ceil(n * 1.25) + 8
+      g.setAttribute('aStart', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 3), 3))
+      g.setAttribute('aEnd', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity * 3), 3))
+      g.setAttribute('aStartDist', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1))
+      g.setAttribute('aEndDist', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1))
+    }
+    const start = g.getAttribute('aStart') as THREE.InstancedBufferAttribute
+    const end = g.getAttribute('aEnd') as THREE.InstancedBufferAttribute
+    const d0 = g.getAttribute('aStartDist') as THREE.InstancedBufferAttribute
+    const d1 = g.getAttribute('aEndDist') as THREE.InstancedBufferAttribute
     let dist = 0
     for (let i = 0; i < n; i++) {
-      points[i].toArray(start, i * 3)
-      points[i + 1].toArray(end, i * 3)
-      d0[i] = dist
+      start.setXYZ(i, points[i].x, points[i].y, points[i].z)
+      end.setXYZ(i, points[i + 1].x, points[i + 1].y, points[i + 1].z)
+      d0.setX(i, dist)
       dist += points[i].distanceTo(points[i + 1])
-      d1[i] = dist
+      d1.setX(i, dist)
     }
-    const g = this.geometry
-    // Reuse the buffers when the count is unchanged (rotating redraws every ring many times a
-    // second); replacing them would leak GPU memory.
-    const put = (name: string, data: Float32Array, size: number) => {
-      const old = g.getAttribute(name) as THREE.InstancedBufferAttribute | undefined
-      if (old && old.array.length === data.length) {
-        ;(old.array as Float32Array).set(data)
-        old.needsUpdate = true
-      } else {
-        g.setAttribute(name, new THREE.InstancedBufferAttribute(data, size))
-      }
-    }
-    put('aStart', start, 3)
-    put('aEnd', end, 3)
-    put('aStartDist', d0, 1)
-    put('aEndDist', d1, 1)
+    for (const a of [start, end, d0, d1]) a.needsUpdate = true
     g.instanceCount = n
   }
 

@@ -20,6 +20,7 @@ import { orbitPath, positionsAt, type PlanePoint, type Positions } from '../lib/
 import { greatCirclePath, offsetLngLat, planeToLngLat, rotationToward, type LngLat } from '../lib/geo'
 import { LIGHT_YEAR_KM, kmToModelMeters } from '../lib/scale'
 import { SpaceLayer } from '../scene/SpaceLayer'
+import { Extras } from './Extras'
 import { moveSun, setRotation, state, type Selection } from '../state'
 
 setWorkerUrl(workerUrl)
@@ -35,6 +36,7 @@ type Ring = { id: BodyId; points: PlanePoint[] }
 export class SolarMap {
   readonly map: MlMap
   private layer: SpaceLayer
+  private extras!: Extras
   private positions: Positions
   private rings: Ring[] = []
   private ringsBasis = 0
@@ -53,6 +55,7 @@ export class SolarMap {
     this.layer = new SpaceLayer(() => ({
       sun: state.sun,
       positions: this.positions,
+      extras: this.extras?.draws ?? [],
       simTimeMs: state.simTime,
       trueSize: state.trueSize,
       hidden: state.view !== 'solar',
@@ -76,6 +79,11 @@ export class SolarMap {
       },
     })
 
+    this.extras = new Extras(
+      this.map,
+      (lines) => this.layer.setExtraLines(lines),
+      () => this.map.triggerRepaint(),
+    )
     this.loadStyle()
     this.makeLabels()
     this.bindPlaceSun()
@@ -96,6 +104,12 @@ export class SolarMap {
     watch(
       () => state.rotation,
       () => this.updateRings(),
+    )
+    watch(
+      () => state.shown.join(),
+      () => {
+        if (this.map.getSource('oort')) this.extras.syncShown()
+      },
     )
   }
 
@@ -139,9 +153,11 @@ export class SolarMap {
       layout: { 'line-cap': 'round' },
       paint: { 'line-color': '#ffe2a8', 'line-width': 2.5 },
     })
+    this.extras.addMapLayers('lap-glow')
     map.addLayer(this.layer)
     this.updateRings()
     this.highlight(state.selected)
+    this.extras.syncShown()
   }
 
   // ---- Orbit rings and belts -------------------------------------------------------------
@@ -168,10 +184,12 @@ export class SolarMap {
         outerM: kmToModelMeters(b.outerKm),
       })),
     })
+    this.extras.updateLines()
   }
 
   private highlight(sel: Selection) {
     this.layer.setSelected(sel)
+    this.extras.updateLines()
   }
 
   // ---- Labels ----------------------------------------------------------------------------
@@ -230,6 +248,7 @@ export class SolarMap {
       const small = Math.hypot(px.x - sunPx.x, px.y - sunPx.y) < 90
       b.marker.getElement().classList.toggle('is-hidden', hideAll || small)
     }
+    this.extras.updateLabels(hideAll, this.layer.drawn, this.layer.drawnPx, sunPx, LABEL_CLEARANCE_PX)
   }
 
   // ---- The clock -------------------------------------------------------------------------
@@ -241,7 +260,9 @@ export class SolarMap {
     else if (state.playing) state.simTime += dt * state.speed
 
     this.positions = positionsAt(new Date(state.simTime))
-    if (now - this.lastPublish > 250) {
+    const publish = now - this.lastPublish > 250
+    this.extras.tick(state.simTime, publish)
+    if (publish) {
       state.positions = this.positions
       this.lastPublish = now
       if (Math.abs(state.simTime - this.ringsBasis) > 4 * 365.25 * 86_400_000) this.updateRings()
@@ -269,6 +290,17 @@ export class SolarMap {
     const bearing = (this.map.getBearing() * Math.PI) / 180
     const center = offsetLngLat(at, ahead * Math.sin(bearing), ahead * Math.cos(bearing))
     this.map.flyTo({ center: [center.lng, center.lat], zoom, pitch, duration: 2200 })
+  }
+
+  /** Fly to an optional object, or out to see a region's rings. */
+  flyToExtra(id: string) {
+    const target = this.extras.flyTarget(id, this.layer.drawn)
+    if (!target) return
+    // Objects float above the ground: aim at the ground point straight behind along the view.
+    const ahead = (this.layer.drawnHeight[id] ?? 0) * Math.tan((target.pitch * Math.PI) / 180)
+    const bearing = (this.map.getBearing() * Math.PI) / 180
+    const center = offsetLngLat(target.center, ahead * Math.sin(bearing), ahead * Math.cos(bearing))
+    this.map.flyTo({ center: [center.lng, center.lat], zoom: target.zoom, pitch: target.pitch, duration: 2200 })
   }
 
   /** Zoom out far enough to see the whole solar system, out past Neptune. */
@@ -375,6 +407,7 @@ export class SolarMap {
   }
 
   destroy() {
+    this.extras.destroy()
     cancelAnimationFrame(this.raf)
     this.stopWatch()
     this.map.remove()

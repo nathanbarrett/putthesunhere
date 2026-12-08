@@ -3,12 +3,28 @@
 import { reactive } from 'vue'
 import type { BodyId } from './data/bodies'
 import type { LngLat } from './lib/geo'
-import type { Positions } from './lib/ephemeris'
+import type { Positions, PlanePoint } from './lib/ephemeris'
 
 /** First visit: the Sun sits on the lawn just east of the Washington Monument. */
 export const DEFAULT_SUN: LngLat = { lng: -77.03445, lat: 38.88948 }
 
-export type Selection = BodyId | 'asteroid-belt' | 'kuiper-belt' | 'proxima' | 'milky-way' | null
+/** A body, a belt, a "beyond the map" card, or an optional object or region by its id. */
+export type Selection = BodyId | 'asteroid-belt' | 'kuiper-belt' | 'proxima' | 'milky-way' | (string & {}) | null
+
+/** Where an optional object is at the simulated time, refreshed a few times a second. */
+export type ExtraInfo =
+  | { status: 'loading' }
+  | { status: 'before' | 'after'; spanMs: [number, number] }
+  | {
+      status: 'ok'
+      spanMs: [number, number]
+      /** On the map, model meters from the Sun (folded onto the plane, true distance). */
+      plane: PlanePoint
+      distanceKm: number
+      speedKmS: number
+      /** Degrees above (+) or below (−) the planets' plane. */
+      latitudeDeg: number
+    }
 
 /** Simulated seconds per real second. */
 export const SPEEDS = [
@@ -40,6 +56,10 @@ export const state = reactive({
   view: 'solar' as 'solar' | 'lap',
   /** Latest positions, refreshed a few times a second for the cards. */
   positions: null as Positions | null,
+  /** Optional objects and regions the visitor added to the map, by id. */
+  shown: [] as string[],
+  /** Where each shown object is, for the cards and the panel. */
+  extras: {} as Record<string, ExtraInfo>,
   /** Bumped whenever the Sun moves, so the map flies to it. */
   sunMoves: 0,
 })
@@ -59,4 +79,14 @@ export function goLive() {
   state.live = true
   state.playing = true
   state.speed = 1
+}
+
+/** Add or remove optional objects or regions from the map. */
+export function setShown(ids: string[], on: boolean) {
+  const set = new Set(state.shown)
+  for (const id of ids) {
+    if (on) set.add(id)
+    else set.delete(id)
+  }
+  state.shown = [...set]
 }
