@@ -998,3 +998,55 @@ button {
     max-height: 60vh;
   }
 }
+
+/* ---- Galaxy mode ---------------------------------------------------------------------- */
+
+.galaxy-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.galaxy-label__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 8px var(--dot);
+  flex: none;
+}
+.galaxy-label__name {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 13, 20, 0.66);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.galaxy-label--sun .galaxy-label__name {
+  color: var(--sun-bright);
+}
+.galaxy-label:hover .galaxy-label__name,
+.galaxy-label.is-selected .galaxy-label__name {
+  border-color: var(--sun-bright);
+  color: var(--sun-bright);
+}
+.galaxy-label--arm {
+  cursor: default;
+  pointer-events: none;
+  font-size: 12px;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: rgba(200, 214, 255, 0.72);
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+.galaxy-label.is-hidden {
+  opacity: 0 !important;
+  pointer-events: none;
+}

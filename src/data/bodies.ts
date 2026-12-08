@@ -355,6 +355,6 @@ export const MILKY_WAY = {
   facts: [
     'It holds somewhere between 100 and 400 billion stars. The Sun is one of them.',
     'The Sun is about 26,000 light-years from the center and takes about 230 million years to go around once.',
-    'At this scale even the nearest star is a lap around the Earth, so the galaxy cannot fit on our planet at all.',
+    'At 1 to 1 billion even the nearest star is a lap around the Earth, so the galaxy needs a scale of its own.',
   ],
 }

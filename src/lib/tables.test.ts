@@ -92,5 +92,7 @@ describe('share link', () => {
     expect(q).toContain('show=voyager-1,heliosphere')
     expect(readUrl(q).shown).toEqual(['voyager-1', 'heliosphere'])
     expect(readUrl('?show=voyager-1,<script>').shown).toEqual(['voyager-1'])
+    expect(readUrl(buildQuery({ lat: 1, lng: 2 }, null, 0, [], true)).galaxy).toBe(true)
+    expect(readUrl(q).galaxy).toBe(false)
   })
 })

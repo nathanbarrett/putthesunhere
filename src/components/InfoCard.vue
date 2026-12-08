@@ -17,7 +17,7 @@ import CompareArt from './CompareArt.vue'
 import ExtraCard from './ExtraCard.vue'
 import { EXTRA_BY_ID, REGION_BY_ID } from '../data/extras'
 
-const emit = defineEmits<{ fly: [id: BodyId]; flyExtra: [id: string]; lap: [] }>()
+const emit = defineEmits<{ fly: [id: BodyId]; flyExtra: [id: string]; lap: []; galaxy: [] }>()
 
 const sel = computed(() => state.selected)
 const body = computed(() => (sel.value && sel.value in BODY_BY_ID ? BODY_BY_ID[sel.value as BodyId] : null))
@@ -193,7 +193,8 @@ function close() {
       <h2 class="card__title">{{ MILKY_WAY.name }}</h2>
       <p class="card__lead">
         At this scale it would be about <strong>{{ formatRealKm(milkyWayKm) }}</strong> across. It could never fit on Earth:
-        it would stretch past the real orbit of Jupiter.
+        it would stretch past the real orbit of Jupiter. At a second scale, 1 to 100 trillion, it does fit: bent over the
+        globe.
       </p>
       <dl class="card__facts">
         <div>
@@ -209,6 +210,7 @@ function close() {
         <li v-for="f in MILKY_WAY.facts" :key="f">{{ f }}</li>
       </ul>
       <div class="card__actions">
+        <button class="btn btn--primary" @click="emit('galaxy')">Shrink it onto the Earth</button>
         <button class="btn" @click="state.selected = 'proxima'">The nearest star</button>
       </div>
     </template>

@@ -19,11 +19,12 @@ These were worked through with Nathan before any code was written. Don't change 
 | The Sun | An animated three.js shader (granulation, dark sunspots, limb darkening, glow) on the orbital plane. It lights the scene instead of casting a shadow: a warm pool of light on the ground, and each planet's day side faces it. A ghost of it shows through buildings. |
 | First visit | The Sun starts on the lawn just east of the Washington Monument. No location prompt on load. |
 | Moving the Sun | Search (Photon), "use my location", typed `lat, lng`, or right-click / long-press the map. |
-| Sharing | The URL is the whole state: `?at=lat,lng` and `&t=<ISO date>` when not live, `&rot=<deg>` when turned, `&show=<ids>` for added objects. No database, no server code. |
+| Sharing | The URL is the whole state: `?at=lat,lng` and `&t=<ISO date>` when not live, `&rot=<deg>` when turned, `&show=<ids>` for added objects, `&view=galaxy` in galaxy mode. No database, no server code. |
 | Cards | Each body card has a small 3D stage (`scene/compare/`): the textured body beside its everyday object, modeled in three.js at the same scale, soft shadows, drag to look around. No "walk there" link (removed on request). Sun, 8 planets, Moon, Pluto; the asteroid and Kuiper belts; and "Beyond the map" cards for Proxima Centauri (with the globe lap animation) and the Milky Way. |
 | Add to map | Opt-in objects (the "＋ Add to map" panel): spacecraft (Voyager 1 and 2, New Horizons, Pioneer 10 and 11, Parker Solar Probe, Solar Orbiter, Europa Clipper, JUICE, Psyche, Lucy, the Tesla Roadster), dwarf planets (Ceres, Eris, Makemake, Haumea, Sedna), comets (Halley, Hale-Bopp), interstellar visitors (ʻOumuamua, 2I/Borisov, 3I/ATLAS), and regions (heliosphere, light-time rings, AU rings, Oort cloud). Not offered: JWST/SOHO/ISS and near-Earth asteroids. |
 | Off-plane objects | Everything, planets included, is **folded onto the plane at its true distance** in its own direction (`foldToPlane`); cards say how far above or below the plane it really is. |
-| Not in v1 | **Galaxy mode** (a second scale where the Milky Way covers a continent) is deliberately left for later. Moons other than ours too. |
+| Galaxy mode | A second scale, **1 : 100 trillion** (a light-year is 94.6 m), opened with "✦ Milky Way". The map switches to the globe and a procedural three.js Milky Way (stars, glow, dust, pink star-forming knots; arms after Reid et al. 2019, simplified) is **wrapped over the Earth** around its center, keeping distances from the center true (the rim comes out ~9% short). The center lies in Sagittarius (ecliptic longitude 266.8°), almost due south of the Sun at rotation 0: from Washington it lands in the Caribbean. Landmarks (nearby stars, nebulae, Sagittarius A*, the Magellanic Clouds) keep their true distance and galactic longitude; Andromeda is card-only, too far for the planet. Approximate on purpose: Nathan prefers the feel of the scale over exact shapes. |
+| Not yet | Moons other than ours. |
 | Stack | Vite + Vue 3 + TypeScript, served as static assets by a Cloudflare Worker. Not the Edge-Vue template: there is no API and no database. |
 
 ## How the code fits together
@@ -40,6 +41,9 @@ src/
   data/extras.ts        The opt-in objects and regions: names, colors, facts, ring radii.
   data/smallBodies.json Orbital elements and sizes from JPL's Small-Body Database (generated).
   map/Extras.ts         Opt-in objects on the map: positions per frame, trails, orbits, rings, labels, Oort cloud.
+  data/galaxy.ts        Galaxy mode's numbers: the center's direction, the arm model, the landmarks.
+  lib/galaxy.ts         The procedural galaxy (seeded, so it's the same every visit) and how it's wrapped onto the globe.
+  scene/GalaxyLayer.ts  MapLibre custom layer drawing the galaxy as instanced three.js sprites on the globe.
 public/ephem/           JPL Horizons tables, one per object (generated, loaded only when shown).
 scripts/fetch-ephemerides.mjs  Regenerates public/ephem/ and smallBodies.json from JPL. Rerun to refresh predictions.
   state.ts              The shared reactive state (Sun position, clock, selection, modes).
@@ -50,7 +54,7 @@ scripts/fetch-ephemerides.mjs  Regenerates public/ephem/ and smallBodies.json fr
   scene/saturnRings.ts  Saturn's ring geometry, shared by the map and the card stage.
   scene/compare/        The card stage: CompareScene (renderer, lights, camera) and objects (marble, pea, citrus, ping-pong table…).
   services/photon.ts    Place search and reverse lookup (photon.komoot.io).
-  components/           Vue UI: SearchBox, TimeBar, RotationControl, InfoCard, CompareArt, ExtrasPanel, ExtraCard.
+  components/           Vue UI: SearchBox, TimeBar, RotationControl, InfoCard, CompareArt, ExtrasPanel, ExtraCard, GalaxyCard.
 public/textures/        Planet textures, Solar System Scope, CC BY 4.0 (credited in the map attribution).
 ```
 
@@ -62,6 +66,7 @@ Things that are easy to get wrong:
 - **MapLibre 6 worker.** It loads its tile worker as a module worker by URL. `SolarMap.ts` imports it with `?worker&url` and calls `setWorkerUrl`, and `vite.config.ts` sets `worker.format: 'es'`. Without both, the map is blank.
 - **Labels** are HTML markers. MapLibre sets an inline opacity on markers, so `.is-hidden` uses `!important`.
 - **Opt-in objects.** Positions come only from JPL data baked into the repo, never fetched from JPL at runtime. Tables are thinned so Hermite interpolation stays within 1,500 km of JPL; tests in `src/lib/tables.test.ts` check known moments (Voyager heliopause crossings, Parker's closest pass, Halley's perihelia). Outside a table's span the object is hidden and its card says so. Craft that loop near the Sun cap their trails with `trailYears`. The Oort cloud is too big for the 3D layer and is drawn on the ground with great circles (radius = the scaled distance in km); its outer edge is on the far side of the Earth.
+- **Galaxy mode on the globe.** `GalaxyLayer` uses MapLibre's own shader prelude (`args.shaderData`, `projectTileFor3D` with web-mercator positions and the `u_projection_*` uniforms from `defaultProjectionData`) so the same particles sit on the globe zoomed out and on the flat map zoomed in; it recompiles when `shaderData.variantName` changes. It hides what's round the back of the planet with the globe's clipping plane. The disk floats with its true thickness when zoomed out and settles onto the ground as you zoom in; star brightness drops when zoomed out so the disk doesn't burn white. `SpaceLayer` doesn't draw under the globe projection, and the Oort cloud layer is hidden in galaxy mode. Leaving galaxy mode resets the map padding the overview sets.
 - **Facts and numbers.** Every number on a card is computed from `data/bodies.ts` and `lib/scale.ts`. Don't hard-code results in text. Tests in `src/lib/lib.test.ts` check the scale, every everyday comparison (within 25%) and the ephemeris against known dates. Fun facts must be checkable against NASA; when unsure, leave a fact out.
 
 ## Working on it

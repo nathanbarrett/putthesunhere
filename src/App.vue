@@ -9,6 +9,10 @@ import SearchBox from './components/SearchBox.vue'
 import TimeBar from './components/TimeBar.vue'
 import RotationControl from './components/RotationControl.vue'
 import ExtrasPanel from './components/ExtrasPanel.vue'
+import GalaxyCard from './components/GalaxyCard.vue'
+import { LANDMARKS } from './data/galaxy'
+import { formatModelLength } from './lib/format'
+import { lyToGalaxyMeters } from './lib/scale'
 
 const mapEl = ref<HTMLElement>()
 const solar = shallowRef<SolarMap>()
@@ -23,6 +27,7 @@ if (fromUrl.sun) {
 }
 if (fromUrl.rotation) setRotation(fromUrl.rotation)
 if (fromUrl.shown.length) setShown(fromUrl.shown, true)
+if (fromUrl.galaxy) state.view = 'galaxy'
 if (fromUrl.time !== null) {
   state.simTime = fromUrl.time
   state.live = false
@@ -47,11 +52,19 @@ onBeforeUnmount(() => solar.value?.destroy())
 // Keep the address bar's share link current, at most once a second.
 let urlTimer: number | undefined
 watch(
-  () => [state.sun.lat, state.sun.lng, state.rotation, state.shown.join(), state.live, state.live ? 0 : Math.round(state.simTime / 60_000)],
+  () => [
+    state.sun.lat,
+    state.sun.lng,
+    state.rotation,
+    state.shown.join(),
+    state.view,
+    state.live,
+    state.live ? 0 : Math.round(state.simTime / 60_000),
+  ],
   () => {
     window.clearTimeout(urlTimer)
     urlTimer = window.setTimeout(() => {
-      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime, state.rotation, state.shown))
+      history.replaceState(null, '', buildQuery(state.sun, state.live ? null : state.simTime, state.rotation, state.shown, state.view === 'galaxy'))
     }, 1000)
   },
 )
@@ -66,9 +79,22 @@ function startLap() {
   solar.value?.startLap(() => (lapDone.value = true))
 }
 
+/** Galaxy mode's landmarks for the bottom rail: your Sun, then outward. */
+const galaxyRail = [
+  { id: 'sun', name: 'Your Sun', color: '#ffd27a' },
+  ...LANDMARKS.filter((l) => !l.offEarth).map((l) => ({ id: l.id, name: l.name.replace(/^The /, ''), color: l.color })),
+]
+const lightYearHere = formatModelLength(lyToGalaxyMeters(1))
+
+function flyLandmark(id: string) {
+  state.selected = id
+  solar.value?.flyToLandmark(id)
+}
+
 const copied = ref(false)
 async function share() {
-  const url = location.origin + buildQuery(state.sun, state.live ? null : state.simTime, state.rotation, state.shown)
+  const url =
+    location.origin + buildQuery(state.sun, state.live ? null : state.simTime, state.rotation, state.shown, state.view === 'galaxy')
   try {
     if (navigator.share) await navigator.share({ title: 'Put the Sun Here', url })
     else {
@@ -92,7 +118,8 @@ async function share() {
   <header class="top">
     <div class="brand">
       <h1>Put the Sun Here</h1>
-      <p>The solar system at 1 : 1,000,000,000 · 1 m here is a million km in space</p>
+      <p v-if="state.view === 'galaxy'">The Milky Way at 1 : 100,000,000,000,000 · a light-year is {{ lightYearHere }} here</p>
+      <p v-else>The solar system at 1 : 1,000,000,000 · 1 m here is a million km in space</p>
     </div>
     <SearchBox />
     <p v-if="showHint" class="hint">Put the Sun anywhere: search above, or right-click / long-press the map.</p>
@@ -103,6 +130,12 @@ async function share() {
     <button class="btn" @click="solar?.flyOverview()">See it all</button>
     <ExtrasPanel @fly="(id) => solar?.flyToExtra(id)" />
     <button class="btn" @click="state.selected = 'proxima'">Beyond the map</button>
+    <button class="btn" @click="solar?.enterGalaxy()">✦ Milky Way</button>
+    <button class="btn" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
+  </nav>
+  <nav v-else-if="state.view === 'galaxy'" class="views">
+    <button class="btn" @click="solar?.exitGalaxy()">☀ Back to the solar system</button>
+    <button class="btn" @click="(state.selected = 'milky-way'), solar?.flyGalaxyOverview()">See the whole galaxy</button>
     <button class="btn" @click="share">{{ copied ? 'Link copied' : 'Share' }}</button>
   </nav>
 
@@ -122,7 +155,9 @@ async function share() {
     @fly="(id) => solar?.flyToBody(id)"
     @fly-extra="(id) => solar?.flyToExtra(id)"
     @lap="startLap"
+    @galaxy="solar?.enterGalaxy()"
   />
+  <GalaxyCard v-if="state.view === 'galaxy'" @fly="(id) => solar?.flyToLandmark(id)" />
 
   <footer v-if="state.view === 'solar'" class="bottom">
     <div class="rail" role="toolbar" aria-label="Bodies">
@@ -143,6 +178,19 @@ async function share() {
         <input v-model="state.trueSize" type="checkbox" />
         <span>{{ state.trueSize ? 'True size: the planets are specks' : 'Planets enlarged so you can find them' }}</span>
       </label>
+    </div>
+  </footer>
+  <footer v-else-if="state.view === 'galaxy'" class="bottom">
+    <div class="rail" role="toolbar" aria-label="Landmarks">
+      <button
+        v-for="l in galaxyRail"
+        :key="l.id"
+        class="rail__chip"
+        :class="{ 'is-active': state.selected === l.id }"
+        @click="flyLandmark(l.id)"
+      >
+        <span class="rail__dot" :style="{ background: l.color }"></span>{{ l.name }}
+      </button>
     </div>
   </footer>
 </template>

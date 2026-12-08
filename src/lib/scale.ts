@@ -40,3 +40,20 @@ export function lightSeconds(km: number): number {
 export function walkSeconds(modelMeters: number): number {
   return modelMeters / WALK_M_S
 }
+
+// ---- Galaxy mode: a second, much smaller scale --------------------------------------------
+// At 1 to 1 billion even the nearest star is a lap around the Earth, so the Milky Way gets its
+// own scale: 1 to 100 trillion. One meter on the map stands for 100 billion km, a light-year
+// is about 95 m, and the whole galaxy curves over a sizable part of the planet.
+
+export const GALAXY_SCALE = 100_000_000_000_000
+
+/** Light-years in space, as meters on the map in galaxy mode. */
+export function lyToGalaxyMeters(ly: number): number {
+  return (ly * LIGHT_YEAR_KM * 1000) / GALAXY_SCALE
+}
+
+/** A real length in km, as meters on the map in galaxy mode. */
+export function kmToGalaxyMeters(km: number): number {
+  return (km * 1000) / GALAXY_SCALE
+}

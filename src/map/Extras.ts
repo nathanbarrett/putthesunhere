@@ -6,14 +6,13 @@
 import { Marker, type GeoJSONSource, type Map as MlMap } from 'maplibre-gl'
 import { EXTRA_BY_ID, REGION_BY_ID, type Extra } from '../data/extras'
 import { foldToPlane } from '../lib/ephemeris'
-import { offsetLngLat, planeToLngLat, type LngLat, type PlanePoint } from '../lib/geo'
+import { destination as sphereDestination, offsetLngLat, planeToLngLat, type LngLat, type PlanePoint } from '../lib/geo'
 import { kmToModelMeters } from '../lib/scale'
 import { ellipseKm, loadTable, pathKm, sampleTable, tableSpan, type EphemTable, type Vec3 } from '../lib/tables'
 import type { ExtraDraw, ExtraLine } from '../scene/SpaceLayer'
 import type { LineStyle } from '../scene/guides'
 import { state } from '../state'
 
-const EARTH_RADIUS_KM = 6371.0088
 /** Labels of rings smaller than this on screen are hidden, in pixels. */
 const MIN_RING_LABEL_PX = 70
 /** Compass bearing where each region's ring labels sit, so they don't pile up. */
@@ -281,13 +280,7 @@ export class Extras {
 
 /** Where you end up going `distKm` from `from` on a compass bearing, on the real Earth. */
 function destination(from: LngLat, bearingDeg: number, distKm: number): LngLat {
-  const D = Math.PI / 180
-  const d = distKm / EARTH_RADIUS_KM
-  const b = bearingDeg * D
-  const la1 = from.lat * D
-  const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b))
-  const lo2 = from.lng * D + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2))
-  return { lng: lo2 / D, lat: la2 / D }
+  return sphereDestination(from, bearingDeg, distKm * 1000)
 }
 
 /** A circle on the real Earth's surface, `radiusKm` around a point, with unwrapped longitudes. */

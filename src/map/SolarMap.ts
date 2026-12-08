@@ -1,6 +1,6 @@
 // The map: a dark OpenFreeMap style with 3D buildings, the three.js SpaceLayer (bodies, orbit
 // rings and belts, floating just above one-story roofs), HTML labels for every body, the clock,
-// and the Proxima lap.
+// the Proxima lap, and galaxy mode: the Milky Way at 1 to 100 trillion, wrapped over the globe.
 
 import {
   setWorkerUrl,
@@ -17,9 +17,12 @@ import type { FeatureCollection } from 'geojson'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { BELTS, BODIES, PROXIMA, type BodyId } from '../data/bodies'
 import { orbitPath, positionsAt, type PlanePoint, type Positions } from '../lib/ephemeris'
-import { greatCirclePath, offsetLngLat, planeToLngLat, rotationToward, type LngLat } from '../lib/geo'
-import { LIGHT_YEAR_KM, kmToModelMeters } from '../lib/scale'
+import { greatCirclePath, offsetLngLat, planeToLngLat, rotationToward, sphereDistanceM, type LngLat } from '../lib/geo'
+import { LIGHT_YEAR_KM, kmToModelMeters, lyToGalaxyMeters } from '../lib/scale'
 import { SpaceLayer } from '../scene/SpaceLayer'
+import { GalaxyLayer } from '../scene/GalaxyLayer'
+import { LANDMARKS, LANDMARK_BY_ID } from '../data/galaxy'
+import { armLabels, galaxyToLngLat, landmarkLngLat, placeGalaxy, type Placement } from '../lib/galaxy'
 import { Extras } from './Extras'
 import { moveSun, setRotation, state, type Selection } from '../state'
 
@@ -48,6 +51,9 @@ export class SolarMap {
   private lapMarkers: Marker[] = []
   private lapTimer = 0
   private stopWatch: () => void
+  private galaxy: GalaxyLayer
+  private placement: Placement | null = null
+  private galaxyLabels: { id: string; marker: Marker; el: HTMLElement; at: LngLat; arm: boolean }[] = []
 
   constructor(container: HTMLElement) {
     this.positions = positionsAt(new Date(state.simTime))
@@ -61,6 +67,7 @@ export class SolarMap {
       hidden: state.view !== 'solar',
       rotationDeg: state.rotation,
     }))
+    this.galaxy = new GalaxyLayer(() => ({ visible: state.view === 'galaxy', placement: this.placement }))
 
     this.map = new MlMap({
       container,
@@ -95,6 +102,10 @@ export class SolarMap {
       () => {
         this.updateRings()
         if (state.view === 'solar') this.map.flyTo({ center: [state.sun.lng, state.sun.lat], ...HOME_VIEW, duration: 2200 })
+        if (state.view === 'galaxy') {
+          this.placeGalaxy()
+          this.flyGalaxyOverview()
+        }
       },
     )
     watch(
@@ -103,7 +114,10 @@ export class SolarMap {
     )
     watch(
       () => state.rotation,
-      () => this.updateRings(),
+      () => {
+        this.updateRings()
+        if (state.view === 'galaxy') this.placeGalaxy()
+      },
     )
     watch(
       () => state.shown.join(),
@@ -154,10 +168,14 @@ export class SolarMap {
       paint: { 'line-color': '#ffe2a8', 'line-width': 2.5 },
     })
     this.extras.addMapLayers('lap-glow')
+    // The galaxy goes under the place names, so they stay readable on top of it.
+    const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id
+    map.addLayer(this.galaxy, firstSymbol)
     map.addLayer(this.layer)
     this.updateRings()
     this.highlight(state.selected)
     this.extras.syncShown()
+    if (state.view === 'galaxy') this.enterGalaxy(true)
   }
 
   // ---- Orbit rings and belts -------------------------------------------------------------
@@ -220,6 +238,7 @@ export class SolarMap {
   }
 
   private updateLabels() {
+    if (state.view === 'galaxy') this.updateGalaxyLabels()
     const hideAll = state.view !== 'solar'
     const sunPx = this.map.project([state.sun.lng, state.sun.lat])
     const earthAt = this.layer.drawn.earth
@@ -326,6 +345,10 @@ export class SolarMap {
         menu.append(btn)
       }
       add('☀ Put the Sun here', true, () => moveSun(at))
+      if (state.view === 'galaxy') {
+        popup.setLngLat(at).setDOMContent(menu).addTo(this.map)
+        return
+      }
       // Turn the whole system so the selected planet (or Earth) points at this spot.
       const sel = state.selected
       const id: BodyId = sel && sel in this.positions && sel !== 'sun' ? (sel as BodyId) : 'earth'
@@ -334,11 +357,11 @@ export class SolarMap {
       popup.setLngLat(at).setDOMContent(menu).addTo(this.map)
     }
     this.map.on('contextmenu', (e) => {
-      if (state.view === 'solar') offer(e.lngLat)
+      if (state.view !== 'lap') offer(e.lngLat)
     })
     let press: number | undefined
     this.map.on('touchstart', (e) => {
-      if (e.originalEvent.touches.length !== 1 || state.view !== 'solar') return
+      if (e.originalEvent.touches.length !== 1 || state.view === 'lap') return
       const at = e.lngLat
       press = window.setTimeout(() => offer(at), 650)
     })
@@ -406,12 +429,139 @@ export class SolarMap {
     this.flyHome()
   }
 
+  // ---- Galaxy mode -----------------------------------------------------------------------
+
+  /** Switch to the Milky Way at 1 to 100 trillion, wrapped over the globe. */
+  enterGalaxy(jump = false) {
+    if (state.view === 'lap') this.endLap()
+    state.view = 'galaxy'
+    state.selected = 'milky-way'
+    this.map.setProjection({ type: 'globe' })
+    if (this.map.getLayer('oort')) this.map.setLayoutProperty('oort', 'visibility', 'none')
+    this.placeGalaxy()
+    this.flyGalaxyOverview(jump)
+  }
+
+  exitGalaxy() {
+    state.view = 'solar'
+    state.selected = null
+    for (const l of this.galaxyLabels) l.el.classList.add('is-hidden')
+    if (this.map.getLayer('oort')) this.map.setLayoutProperty('oort', 'visibility', 'visible')
+    this.map.setProjection({ type: 'mercator' })
+    this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })
+    this.flyHome()
+  }
+
+  /** Zoom out to see the whole galaxy, centered between the Sun and the galaxy's middle. */
+  flyGalaxyOverview(jump = false) {
+    const pl = this.placement
+    if (!pl) return
+    // The globe's radius on screen is 512·2^zoom / 2π px, and the galaxy covers about 0.68 of it:
+    // zoom so the galaxy fills most of the screen's shorter side.
+    const el = this.map.getContainer()
+    const fit = Math.min(el.clientWidth - (el.clientWidth > 1000 ? 380 : 0), el.clientHeight - 140)
+    const zoom = Math.log2((0.44 * fit * 2 * Math.PI) / (0.68 * 512))
+    // Keep it clear of the card on the right, on screens wide enough to have room.
+    const padding = { top: 0, bottom: 0, left: 0, right: el.clientWidth > 1000 ? 380 : 0 }
+    const view = { center: [pl.center.lng, pl.center.lat] as [number, number], zoom, pitch: 0, bearing: 0, padding }
+    if (jump) this.map.jumpTo(view)
+    else this.map.flyTo({ ...view, duration: 2600 })
+  }
+
+  /** Fly so both your Sun and the landmark are on screen. */
+  flyToLandmark(id: string) {
+    const pl = this.placement
+    const lm = LANDMARK_BY_ID[id]
+    if (!pl) return
+    if (id === 'sun') {
+      this.map.flyTo({ center: [pl.sun.lng, pl.sun.lat], zoom: 15.5, pitch: 0, bearing: 0, duration: 2400 })
+      return
+    }
+    const at = lm ? landmarkLngLat(pl, lm) : null
+    if (!at) return
+    const d = sphereDistanceM(pl.sun, at)
+    const el = this.map.getContainer()
+    const span = Math.min(el.clientWidth, el.clientHeight) * 0.55
+    const mid = d > 3_000_000 ? at : galaxyMidpoint(pl.sun, at)
+    const zoom = Math.max(1.2, Math.min(17, Math.log2((40_075_016 * Math.cos((mid.lat * Math.PI) / 180) * span) / (512 * Math.max(d, 50)))))
+    this.map.flyTo({ center: [mid.lng, mid.lat], zoom, pitch: 0, bearing: 0, duration: 2600 })
+  }
+
+  private placeGalaxy() {
+    this.placement = placeGalaxy(state.sun, state.rotation)
+    if (!this.galaxyLabels.length) this.makeGalaxyLabels()
+    for (const l of this.galaxyLabels) {
+      if (l.id === 'sun') l.at = state.sun
+      else if (l.arm) l.at = galaxyToLngLat(this.placement, armLabels().find((a) => a.id === l.id)!.at)
+      else l.at = landmarkLngLat(this.placement, LANDMARK_BY_ID[l.id])!
+      l.marker.setLngLat(l.at)
+    }
+    this.map.triggerRepaint()
+  }
+
+  private makeGalaxyLabels() {
+    const add = (id: string, name: string, color: string, arm: boolean) => {
+      const el = document.createElement(arm ? 'div' : 'button')
+      el.className = `galaxy-label${arm ? ' galaxy-label--arm' : ''}${id === 'sun' ? ' galaxy-label--sun' : ''} is-hidden`
+      el.style.setProperty('--dot', color)
+      el.innerHTML = arm ? `<span>${name}</span>` : `<span class="galaxy-label__dot"></span><span class="galaxy-label__name">${name}</span>`
+      if (!arm)
+        el.addEventListener('click', (e) => {
+          e.stopPropagation()
+          state.selected = id
+        })
+      const marker = new Marker({ element: el, anchor: arm ? 'center' : 'left', offset: arm ? [0, 0] : [-5, 0] })
+        .setLngLat(state.sun)
+        .addTo(this.map)
+      this.galaxyLabels.push({ id, marker, el, at: state.sun, arm })
+    }
+    add('sun', '☀ Your Sun', '#ffd27a', false)
+    for (const lm of LANDMARKS) if (!lm.offEarth) add(lm.id, lm.name, lm.color, false)
+    for (const a of armLabels()) add(a.id, a.name, '', true)
+  }
+
+  /** Show the labels that fit: the Sun first, then the big things, then the near stars. */
+  private updateGalaxyLabels() {
+    const center = this.map.getCenter()
+    const zoom = this.map.getZoom()
+    // On the globe only about a hemisphere faces the camera.
+    const horizon = zoom < 5 ? 0.42 * 40_075_016 * 0.5 : Infinity
+    const shown: { x: number; y: number; w: number }[] = []
+    const order = [...this.galaxyLabels].sort((a, b) => rank(a.id) - rank(b.id))
+    for (const l of order) {
+      let hidden = sphereDistanceM(center, l.at) > horizon || (l.arm && zoom > 5.5)
+      const px = this.map.project([l.at.lng, l.at.lat])
+      const w = l.arm ? 150 : 24 + l.el.textContent!.length * 7
+      if (!hidden) {
+        const x = l.arm ? px.x - w / 2 : px.x
+        hidden = shown.some((s) => Math.abs(s.y - px.y) < 18 && x < s.x + s.w && x + w > s.x)
+        if (!hidden) shown.push({ x, y: px.y, w })
+      }
+      l.el.classList.toggle('is-hidden', hidden)
+      l.el.classList.toggle('is-selected', state.selected === l.id)
+    }
+  }
+
   destroy() {
     this.extras.destroy()
     cancelAnimationFrame(this.raf)
     this.stopWatch()
     this.map.remove()
   }
+}
+
+/** Label priority in galaxy mode: lower shows first. */
+function rank(id: string): number {
+  if (id === 'sun') return 0
+  if (id === 'sgr-a') return 1
+  const lm = LANDMARK_BY_ID[id]
+  // Far things are big things: show them before the crowd of near stars.
+  return lm ? 10 - Math.log10(lyToGalaxyMeters(lm.distanceLy)) : 5
+}
+
+/** The point halfway between two points along the ground. */
+function galaxyMidpoint(a: LngLat, b: LngLat): LngLat {
+  return { lng: (a.lng + b.lng) / 2, lat: (a.lat + b.lat) / 2 }
 }
 
 function emptyFC(): FeatureCollection {

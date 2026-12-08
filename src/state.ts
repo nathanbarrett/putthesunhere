@@ -52,8 +52,8 @@ export const state = reactive({
   rotation: 0,
   /** Show bodies at their true size instead of enlarged so they can be found. */
   trueSize: false,
-  /** 'solar' is the normal map; 'lap' is the globe showing the walk to Proxima Centauri. */
-  view: 'solar' as 'solar' | 'lap',
+  /** 'solar' is the normal map; 'lap' is the globe showing the walk to Proxima Centauri; 'galaxy' is the Milky Way at 1 to 100 trillion. */
+  view: 'solar' as 'solar' | 'lap' | 'galaxy',
   /** Latest positions, refreshed a few times a second for the cards. */
   positions: null as Positions | null,
   /** Optional objects and regions the visitor added to the map, by id. */

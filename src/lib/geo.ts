@@ -109,3 +109,36 @@ export function parseLatLng(text: string): LngLat | null {
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null
   return { lng, lat }
 }
+
+// ---- On the round Earth (galaxy mode, the Oort cloud) -------------------------------------
+
+/** Mean radius of the real Earth in meters: the sphere MapLibre draws its globe on. */
+export const GLOBE_RADIUS_M = 6_371_008.8
+
+/** The point `distanceM` along the ground from `from`, leaving at `bearingDeg` (great circle). */
+export function destination(from: LngLat, bearingDeg: number, distanceM: number): LngLat {
+  const d = distanceM / GLOBE_RADIUS_M
+  const b = bearingDeg * DEG
+  const la1 = from.lat * DEG
+  const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b))
+  const lo2 = from.lng * DEG + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2))
+  return { lng: lo2 / DEG, lat: la2 / DEG }
+}
+
+/** The compass bearing to set off on from `a` to reach `b` along a great circle, degrees. */
+export function sphereBearing(a: LngLat, b: LngLat): number {
+  const φ1 = a.lat * DEG
+  const φ2 = b.lat * DEG
+  const Δλ = (b.lng - a.lng) * DEG
+  const y = Math.sin(Δλ) * Math.cos(φ2)
+  const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
+  return normalizeDeg(Math.atan2(y, x) / DEG)
+}
+
+/** Distance along the ground between two points, in meters. */
+export function sphereDistanceM(a: LngLat, b: LngLat): number {
+  const φ1 = a.lat * DEG
+  const φ2 = b.lat * DEG
+  const h = Math.sin((φ2 - φ1) / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(((b.lng - a.lng) * DEG) / 2) ** 2
+  return 2 * GLOBE_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)))
+}
