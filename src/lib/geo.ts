@@ -100,7 +100,7 @@ export function greatCirclePath(
   return out
 }
 
-/** Parse "32.88, -96.73" (or with a space) into a point, or null. */
+/** Parse "51.5007, -0.1246" (or with a space) into a point, or null. */
 export function parseLatLng(text: string): LngLat | null {
   const m = text.trim().match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/)
   if (!m) return null

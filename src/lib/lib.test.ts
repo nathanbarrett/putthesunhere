@@ -107,7 +107,7 @@ describe('geo', () => {
   })
 
   it('parses lat, lng text', () => {
-    expect(parseLatLng('32.88, -96.73')).toEqual({ lat: 32.88, lng: -96.73 })
+    expect(parseLatLng('51.5007, -0.1246')).toEqual({ lat: 51.5007, lng: -0.1246 })
     expect(parseLatLng('32.88 -96.73')).toEqual({ lat: 32.88, lng: -96.73 })
     expect(parseLatLng('Dallas')).toBeNull()
     expect(parseLatLng('95, 10')).toBeNull()

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How the site is built
+    url: https://github.com/nathanbarrett/putthesunhere/blob/main/AGENTS.md
+    about: The design decisions and engineering notes, before you propose a big change.

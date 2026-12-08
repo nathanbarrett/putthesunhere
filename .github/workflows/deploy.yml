@@ -6,7 +6,8 @@ name: CI and deploy
 # Repository secrets:
 #   CLOUDFLARE_API_TOKEN   token with Account > Workers Scripts > Edit (and Zone > Workers Routes > Edit
 #                          for the custom domain), with no client IP filter
-#   CLOUDFLARE_ACCOUNT_ID  Nathan's personal Cloudflare account
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account the Worker lives in
+# Pull requests (including from forks) only run the checks; they never deploy.
 on:
   push:
     branches: [main]

@@ -92,6 +92,24 @@ button {
   background-clip: text;
   color: transparent;
 }
+.brand__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gh-link {
+  display: inline-flex;
+  color: var(--muted);
+  opacity: 0.8;
+  transition:
+    color 0.15s,
+    opacity 0.15s;
+}
+.gh-link:hover,
+.gh-link:focus-visible {
+  color: var(--text);
+  opacity: 1;
+}
 .brand p {
   margin: 2px 0 0;
   font-size: 12px;

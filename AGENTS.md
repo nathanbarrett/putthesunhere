@@ -2,11 +2,11 @@
 
 A one-page site that shrinks the solar system to **1 to 1 billion** and lays it on a real map. A visitor puts a 1.39 m Sun at any address or lat, lng, and every planet lands where it really is today, at its true distance. Earth is a 1.27 cm marble 150 m away, Neptune is 4.5 km out, and the nearest star would be a lap around the whole Earth.
 
-Live at <https://putthesunhere.com> (also `www.` and <https://putthesunhere.nathan-barrett.workers.dev>). The repo is `nathanbarrett/putthesunhere` on GitHub, **private** for now. It's a personal project, not a Station area.
+Live at <https://putthesunhere.com>. Open source under the MIT license at [github.com/nathanbarrett/putthesunhere](https://github.com/nathanbarrett/putthesunhere); see [CONTRIBUTING.md](CONTRIBUTING.md) for how to help. This file is the project's design and engineering guide, for people and coding agents alike.
 
 ## Decisions that are settled
 
-These were worked through with Nathan before any code was written. Don't change them without asking him.
+These were worked through with the maintainer ([@nathanbarrett](https://github.com/nathanbarrett)). To change one, open an issue and discuss it first.
 
 | Decision | What it is |
 | --- | --- |
@@ -23,7 +23,7 @@ These were worked through with Nathan before any code was written. Don't change 
 | Cards | Each body card has a small 3D stage (`scene/compare/`): the textured body beside its everyday object, modeled in three.js at the same scale, soft shadows, drag to look around. No "walk there" link (removed on request). Sun, 8 planets, Moon, Pluto; the asteroid and Kuiper belts; and "Beyond the map" cards for Proxima Centauri (with the globe lap animation) and the Milky Way. |
 | Add to map | Opt-in objects (the "＋ Add to map" panel): spacecraft (Voyager 1 and 2, New Horizons, Pioneer 10 and 11, Parker Solar Probe, Solar Orbiter, Europa Clipper, JUICE, Psyche, Lucy, the Tesla Roadster), dwarf planets (Ceres, Eris, Makemake, Haumea, Sedna), comets (Halley, Hale-Bopp), interstellar visitors (ʻOumuamua, 2I/Borisov, 3I/ATLAS), and regions (heliosphere, light-time rings, AU rings, Oort cloud). Not offered: JWST/SOHO/ISS and near-Earth asteroids. |
 | Off-plane objects | Everything, planets included, is **folded onto the plane at its true distance** in its own direction (`foldToPlane`); cards say how far above or below the plane it really is. |
-| Galaxy mode | A second scale, **1 : 100 trillion** (a light-year is 94.6 m), opened with "✦ Milky Way". The map switches to the globe and a procedural three.js Milky Way (stars, glow, dust, pink star-forming knots; arms after Reid et al. 2019, simplified) is **wrapped over the Earth** around its center, keeping distances from the center true (the rim comes out ~9% short). The center lies in Sagittarius (ecliptic longitude 266.8°), almost due south of the Sun at rotation 0: from Washington it lands in the Caribbean. Landmarks (nearby stars, nebulae, Sagittarius A*, the Magellanic Clouds) keep their true distance and galactic longitude; Andromeda is card-only, too far for the planet. Approximate on purpose: Nathan prefers the feel of the scale over exact shapes. Entering it opens a four-step walk-through (`GalaxyIntro`): why everything shrinks another 100,000×, the solar system as a 9 cm cookie (`CookieSystem`, orbits to scale), light taking ~4 h to cross the cookie, and a just-for-fun guess at the galaxy's size, ending in "Show me the Milky Way". A shared galaxy link opens with it on top; "Why so small?" reopens it. The cookie stays on the galaxy cards. |
+| Galaxy mode | A second scale, **1 : 100 trillion** (a light-year is 94.6 m), opened with "✦ Milky Way". The map switches to the globe and a procedural three.js Milky Way (stars, glow, dust, pink star-forming knots; arms after Reid et al. 2019, simplified) is **wrapped over the Earth** around its center, keeping distances from the center true (the rim comes out ~9% short). The center lies in Sagittarius (ecliptic longitude 266.8°), almost due south of the Sun at rotation 0: from Washington it lands in the Caribbean. Landmarks (nearby stars, nebulae, Sagittarius A*, the Magellanic Clouds) keep their true distance and galactic longitude; Andromeda is card-only, too far for the planet. Approximate on purpose: the feel of the scale matters more than exact shapes. Entering it opens a four-step walk-through (`GalaxyIntro`): why everything shrinks another 100,000×, the solar system as a 9 cm cookie (`CookieSystem`, orbits to scale), light taking ~4 h to cross the cookie, and a just-for-fun guess at the galaxy's size, ending in "Show me the Milky Way". A shared galaxy link opens with it on top; "Why so small?" reopens it. The cookie stays on the galaxy cards. |
 | Not yet | Moons other than ours. |
 | Stack | Vite + Vue 3 + TypeScript, served as static assets by a Cloudflare Worker. Not the Edge-Vue template: there is no API and no database. |
 
@@ -80,13 +80,13 @@ npm run lint
 npm run build      # typecheck + production build into dist/
 ```
 
-Check visual changes in a real browser with WebGL2. Claude's built-in browser pane has none and shows the "needs WebGL2" message, so use Chrome. In dev, `window.solar` is the `SolarMap` instance, which helps with debugging (`solar.map.jumpTo(...)`).
+Check visual changes in a real browser with WebGL2 (some embedded preview panes have none and show the "needs WebGL2" message). In dev, `window.solar` is the `SolarMap` instance, which helps with debugging (`solar.map.jumpTo(...)`).
 
 ## Deploying
 
-- Cloudflare Worker `putthesunhere` on Nathan's personal account, static assets only (`wrangler.jsonc`). Deploy with plain `wrangler deploy`. **Never pass `--env`**: it creates a second Worker the domain doesn't point at.
-- `.github/workflows/deploy.yml` runs lint, typecheck, tests and build on every PR and push to `main`, then deploys on push to `main`. It needs the repo secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, no IP filter) and `CLOUDFLARE_ACCOUNT_ID`; without them the deploy step is skipped with a notice.
-- `putthesunhere.com` and `www.putthesunhere.com` are Worker custom domains (`routes` in `wrangler.jsonc`). The domain is registered through Cloudflare in Nathan's account, so DNS and certificates are automatic.
+- Cloudflare Worker `putthesunhere` on the maintainer's Cloudflare account, static assets only (`wrangler.jsonc`). Deploy with plain `wrangler deploy`. **Never pass `--env`**: it creates a second Worker the domain doesn't point at.
+- `.github/workflows/deploy.yml` runs lint, typecheck, tests and build on every PR and push to `main`, then deploys on push to `main`. It needs the repo secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, no IP filter) and `CLOUDFLARE_ACCOUNT_ID`; without them (as on forks) the deploy step is skipped with a notice. Pull requests only run the checks.
+- `putthesunhere.com` and `www.putthesunhere.com` are Worker custom domains (`routes` in `wrangler.jsonc`). The domain is registered through Cloudflare, so DNS and certificates are automatic.
 
 ## Third-party services and credits
 

@@ -1,0 +1,16 @@
+name: Idea or feature
+description: Suggest something new, or a better way to show the scale.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What would you like to see, and what would it help a visitor understand?
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: For new facts or objects, where the numbers come from (NASA, JPL, ESA, a paper).

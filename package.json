@@ -2,6 +2,16 @@
   "name": "putthesunhere",
   "version": "0.1.0",
   "private": true,
+  "description": "The solar system at 1 to 1 billion, and the Milky Way at 1 to 100 trillion, on a real map.",
+  "license": "MIT",
+  "homepage": "https://putthesunhere.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nathanbarrett/putthesunhere.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nathanbarrett/putthesunhere/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
